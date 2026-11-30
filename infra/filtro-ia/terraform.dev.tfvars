@@ -29,11 +29,12 @@ ami_ssm_parameter = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-defa
 compose_version = "v5.8.1"
 compose_sha256  = "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359"
 
+# Opcion A aprobada el 2026-11-30: 12 h de lunes a viernes, US$11,00/mes en total.
 horario = {
   habilitado = true
   zona       = "America/Lima"
-  encender   = "cron(0 7 ? * MON-FRI *)"
-  apagar     = "cron(0 21 ? * MON-FRI *)"
+  encender   = "cron(0 8 ? * MON-FRI *)"
+  apagar     = "cron(0 20 ? * MON-FRI *)"
 }
 
 sns_topic_name     = "itl-0003-proxy-ia-dev-sns-alarms-03"

@@ -15,10 +15,26 @@ Terraform de la EC2 donde corren `filtro-ia`, `relay-bd` y `sfb-cat-ai` en Docke
 | 2 secretos vacíos | `…-secret-filtro-ia-anthropic-03`, `…-secret-filtro-ia-sfb-conexiones-03` |
 | 3 ECR inmutables con escaneo y lifecycle | `…-ecr-filtro-ia-03`, `…-ecr-relay-bd-03`, `…-ecr-sfb-cat-ai-03` |
 | Log group (90 días) + 6 metric filters + 6 alarmas al topic de proxy-ia | `/aws/ec2/itl-0003-proxy-ia-dev-ec2-filtro-ia-03` |
-| 2 schedules (L–V 07:00 y 21:00, Lima) + su rol | `…-sch-filtro-ia-start-03`, `…-sch-filtro-ia-stop-03`, `…-role-sch-filtro-ia-03` |
+| 2 schedules (L–V 08:00 y 20:00, Lima) + su rol | `…-sch-filtro-ia-start-03`, `…-sch-filtro-ia-stop-03`, `…-role-sch-filtro-ia-03` |
 | Rol OIDC del CI (solo push a las 3 ECR, environment `dev`) | `…-role-ci-filtro-ia-03` |
 
 Tags: `coid=itl assetid=0003 apid=proxy-ia env=dev c_cost=CUOTAS` (en `default_tags`), más `Name`. Lo único que toca algo existente es la regla del SG de Denver: un recurso nuevo, sin reemplazo.
+
+El SG de Denver lo gestiona `intelica-portal-infra` (`aws_security_group.database_sg_denver`, sin bloques `ingress` en línea: cada regla es un recurso aparte). Por eso la regla de acá convive con las de allá. Si algún día ese SG pasa a tener reglas en línea, el apply de portal-infra borraría esta.
+
+## Costo (aprobado el 2026-11-30, opción A)
+
+US$11,00/mes en total (US$132/año), precio de lista de eu-south-2:
+
+| | US$/mes |
+|---|---|
+| EC2 t3.small, L–V de 08:00 a 20:00 (261 h) | 5,95 |
+| gp3 30 GB (se cobra también apagada) | 2,64 |
+| 2 secretos | 0,80 |
+| 6 alarmas | 0,60 |
+| Logs (~1 GB/mes), ECR (~3 GB), NAT (~3 GB) | 1,01 |
+
+Centro de costos `CUOTAS`. A los 30 días del despliegue se compara con lo facturado.
 
 ## Desplegar (lo hace Diego)
 

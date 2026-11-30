@@ -1,4 +1,4 @@
-# Horario (D7-b): de lunes a viernes, 07:00 a 21:00 de Lima. Fuera de horario
+# Horario (D7-b): de lunes a viernes, 08:00 a 20:00 de Lima (opcion A, aprobada el 2026-11-30). Fuera de horario
 # se prende a mano por la consola o por SSM.
 #
 # EventBridge Scheduler no admite tags en un schedule: los 5 tags quedan en el
