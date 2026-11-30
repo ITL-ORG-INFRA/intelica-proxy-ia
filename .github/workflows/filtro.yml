@@ -84,7 +84,11 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false
       - run: terraform validate
+      # tflint --init baja el plugin de aws desde la API de GitHub: sin token,
+      # el runner comparte el limite anonimo por IP y falla con 403.
       - run: tflint --init && tflint --var-file=terraform.dev.tfvars
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   scripts:
     name: Scripts del host
