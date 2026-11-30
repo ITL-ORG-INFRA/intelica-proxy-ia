@@ -1,0 +1,138 @@
+name: filtro-ia
+
+# Filtro sincrono de sfb-cat-ai (docs/FILTRO-SINCRONO.md).
+#
+# PR y push: pruebas dentro de la imagen (las 6 suites, contrato con el SDK de
+# sfb incluido), Terraform estatico y shellcheck.
+# Push a main o Run workflow: construye filtro-ia y relay-bd y las sube a las
+# ECR de dev con tag = commit (inmutable). NO despliega: el despliegue lo hace
+# Diego en la EC2 por SSM (sudo filtro-ia-desplegar --filtro <tag> --relay <tag>).
+#
+# Variable del environment dev: AWS_ROLE_FILTRO = output rol_ci_arn de
+# infra/filtro-ia.
+
+on:
+  pull_request:
+    paths:
+      - "src/filtro/**"
+      - "src/sanitizer/normalize.py"
+      - "src/sanitizer/detectors.py"
+      - "src/sanitize.py"
+      - "src/detect.py"
+      - "src/policy.py"
+      - "src/verifier/detection2.py"
+      - "src/common/logs.py"
+      - "src/canary/cases.py"
+      - "tests/filtro_*"
+      - "docker/**"
+      - "infra/filtro-ia/**"
+      - ".github/workflows/filtro.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/filtro/**"
+      - "src/sanitizer/normalize.py"
+      - "src/sanitizer/detectors.py"
+      - "src/sanitize.py"
+      - "src/detect.py"
+      - "src/policy.py"
+      - "src/verifier/detection2.py"
+      - "src/common/logs.py"
+      - "src/canary/cases.py"
+      - "tests/filtro_*"
+      - "docker/**"
+      - "infra/filtro-ia/**"
+      - ".github/workflows/filtro.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas en la imagen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # La etapa 'pruebas' corre las 6 suites con anthropic==1.5.0. Si una falla,
+      # el build falla.
+      - name: Pruebas del filtro
+        run: docker build -f docker/filtro-ia/Dockerfile --target pruebas .
+      - name: La imagen del relay construye y su configuracion es valida
+        run: docker build -f docker/relay-bd/Dockerfile docker/relay-bd
+
+  terraform:
+    name: Terraform (estatico)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/filtro-ia
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.16.2
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.64.0
+      - run: tflint --init && tflint --var-file=terraform.dev.tfvars
+
+  scripts:
+    name: Scripts del host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck --severity=warning docker/host/*.sh docker/host/sfb docker/sfb-cat-ai/*.sh docker/filtro-ia/compilar-requisitos.sh
+
+  publicar:
+    name: Subir imagenes a ECR (dev)
+    needs: [pruebas, terraform, scripts]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGION: eu-south-2
+      ECR: 891376942769.dkr.ecr.eu-south-2.amazonaws.com
+      REPO_FILTRO: itl-0003-proxy-ia-dev-ecr-filtro-ia-03
+      REPO_RELAY: itl-0003-proxy-ia-dev-ecr-relay-bd-03
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rol
+        id: rol
+        run: |
+          [ -n "${{ vars.AWS_ROLE_FILTRO }}" ] || { echo "::error::falta la variable AWS_ROLE_FILTRO en el environment dev"; exit 1; }
+          echo "arn=${{ vars.AWS_ROLE_FILTRO }}" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ steps.rol.outputs.arn }}
+          aws-region: ${{ env.REGION }}
+      - name: Construir y subir
+        run: |
+          tag="$(git rev-parse --short=12 HEAD)"
+          aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR"
+          docker build -f docker/filtro-ia/Dockerfile --target runtime -t "$ECR/$REPO_FILTRO:$tag" .
+          docker build -f docker/relay-bd/Dockerfile -t "$ECR/$REPO_RELAY:$tag" docker/relay-bd
+          # Inmutables: si el tag ya existe (re-run del mismo commit), no se vuelve a subir.
+          for img in "$REPO_FILTRO" "$REPO_RELAY"; do
+            if aws ecr describe-images --region "$REGION" --repository-name "$img" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+              echo "$img:$tag ya existe"
+            else
+              docker push "$ECR/$img:$tag"
+            fi
+          done
+          {
+            echo "### Imagenes en ECR (dev)"
+            echo ""
+            echo "Desplegar en la EC2 (SSM):"
+            echo '```'
+            echo "sudo filtro-ia-desplegar --filtro $tag --relay $tag"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

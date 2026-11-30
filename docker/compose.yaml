@@ -1,0 +1,119 @@
+# Compose de la EC2 itl-0003-proxy-ia-dev-ec2-filtro-ia-03.
+#
+# Viaja DENTRO de la imagen del filtro (/deploy/compose.yaml) y lo extrae
+# docker/host/filtro-ia-desplegar.sh: imagen y compose salen del mismo commit.
+# Las variables (${...}) las escribe ese script en /etc/filtro-ia/filtro-ia.env.
+#
+# Redes:
+#   interna  internal: true. sfb-cat-ai vive solo aca: no tiene ruta a internet,
+#            ni al IMDS, ni al TGW. Ve a filtro-ia y a relay-bd, nada mas.
+#   salida   bridge con IPs fijas, para que las reglas DOCKER-USER del host
+#            (filtro-ia-red.sh) distingan al filtro (solo 443) del relay (solo
+#            10.12.3.127:1433).
+#
+# Credenciales: archivos en el tmpfs /run/filtro-ia que deja
+# filtro-ia-secretos.sh. Ninguna esta en la imagen, en el compose ni en el env.
+
+name: filtro-ia
+
+x-endurecido: &endurecido
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-logs: &logs
+  logging:
+    driver: awslogs
+    options:
+      awslogs-region: ${AWS_REGION}
+      awslogs-group: ${LOG_GROUP}
+      tag: "{{.Name}}"
+
+services:
+  filtro-ia:
+    <<: [*endurecido, *logs]
+    image: ${ECR}/${REPO_FILTRO}:${TAG_FILTRO}
+    environment:
+      FILTRO_MODO: ${FILTRO_MODO:-ensayo}
+      FILTRO_POLITICAS_VERSION: ${TAG_FILTRO}
+    secrets: [filtro_token, anthropic_api_key]
+    tmpfs: ["/tmp:size=16m"]
+    mem_limit: 256m
+    pids_limit: 128
+    networks:
+      interna: {}
+      salida:
+        ipv4_address: 172.30.11.10
+
+  relay-bd:
+    <<: [*endurecido, *logs]
+    image: ${ECR}/${REPO_RELAY}:${TAG_RELAY}
+    environment:
+      DENVER_HOST: 10.12.3.127
+      DENVER_PUERTO: "1433"
+    tmpfs: ["/tmp:size=4m"]
+    mem_limit: 64m
+    pids_limit: 64
+    networks:
+      interna: {}
+      salida:
+        ipv4_address: 172.30.11.20
+
+  # sfb es una CLI: no queda corriendo. Se usa con /usr/local/bin/sfb
+  # (docker compose --profile sfb run --rm sfb-cat-ai <comando>).
+  sfb-cat-ai:
+    <<: *endurecido
+    # La salida de sfb (resumenes de Runs, configuracion de fees) se queda en la
+    # EC2: no es del filtro y no hace falta en CloudWatch.
+    logging: {driver: local}
+    profiles: ["sfb"]
+    restart: "no"
+    image: ${ECR}/${REPO_SFB}:${TAG_SFB}
+    user: "10002:10000"
+    environment:
+      ANTHROPIC_BASE_URL: http://filtro-ia:8080
+    secrets: [filtro_token, sfb_conexiones]
+    volumes:
+      - /srv/sfb/datos:/datos
+      - /srv/sfb/scratch:/opt/sfb/.scratch
+    tmpfs: ["/tmp:size=512m"]
+    mem_limit: 1200m
+    pids_limit: 256
+    depends_on:
+      filtro-ia: {condition: service_healthy}
+      relay-bd: {condition: service_started}
+    networks: [interna]
+
+  # Canary horario (filtro-ia-canary.timer): los casos de src/canary/cases.py
+  # contra count_tokens del propio filtro.
+  canary:
+    <<: [*endurecido, *logs]
+    profiles: ["canary"]
+    restart: "no"
+    image: ${ECR}/${REPO_FILTRO}:${TAG_FILTRO}
+    command: ["python", "-m", "filtro.canary"]
+    environment:
+      FILTRO_URL: http://filtro-ia:8080
+      CANARY_MODELO: ${CANARY_MODELO:-claude-sonnet-5-5}
+    secrets: [filtro_token]
+    mem_limit: 128m
+    networks: [interna]
+
+networks:
+  interna:
+    internal: true
+    ipam:
+      config: [{subnet: 172.30.10.0/24}]
+  salida:
+    driver: bridge
+    ipam:
+      config: [{subnet: 172.30.11.0/24}]
+
+secrets:
+  filtro_token:
+    file: /run/filtro-ia/filtro_token
+  anthropic_api_key:
+    file: /run/filtro-ia/anthropic_api_key
+  sfb_conexiones:
+    file: /run/filtro-ia/sfb_conexiones

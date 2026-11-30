@@ -1,0 +1,9 @@
+[Unit]
+Description=filtro-ia: canary (casos de src/canary/cases.py contra count_tokens)
+After=filtro-ia.service
+Requires=filtro-ia.service
+ConditionPathExists=/etc/filtro-ia/filtro-ia.env
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker compose -f /etc/filtro-ia/compose.yaml --env-file /etc/filtro-ia/filtro-ia.env --profile canary run --rm canary

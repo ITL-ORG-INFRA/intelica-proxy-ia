@@ -179,6 +179,23 @@ pipeline que siempre está rojo deja de ser una señal.
 Cada environment lleva su variable `AWS_ROLE_<ENTORNO>` (o, si preferís, la
 variable puede definirse a nivel de environment y el workflow la recoge igual).
 
+## Excepción: filtro-ia
+
+La infra del filtro síncrono (`filtro-ia`, para sfb-cat-ai) vive en este repo,
+en `infra/filtro-ia/`, y no en el repo de Terraform. Lo decidió Diego el
+2026-11-29. Es un state aparte (`intelica-proxy-ia/filtro-ia/dev/terraform.tfstate`
+en el mismo bucket) y no toca nada de lo que administra el repo de Terraform,
+salvo **una regla nueva** en el SG de Denver Dev (`sg-0922640d2a80f5742`), que
+alla se administra con reglas sueltas: un apply del repo de Terraform no la pisa.
+
+| | `infra/filtro-ia` (este repo) |
+|---|---|
+| EC2, SG, roles, secretos, ECR, log group, alarmas, schedules del filtro | **dueño** |
+| Imagen del filtro y compose (`docker/`) | **dueño** (los sube el CI) |
+| Topic SNS de alarmas, proveedor OIDC, VPC, SG de Denver | no toca (los lee) |
+
+Ver `infra/filtro-ia/README.md`.
+
 ## Cómo saber si la frontera se rompió
 
 ```bash

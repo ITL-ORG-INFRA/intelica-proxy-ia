@@ -1,0 +1,15 @@
+# Reglas de aislamiento (host y DOCKER-USER). Se vuelve a aplicar si docker
+# reinicia.
+[Unit]
+Description=filtro-ia: aislamiento de red
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/filtro-ia-red
+
+[Install]
+WantedBy=multi-user.target docker.service

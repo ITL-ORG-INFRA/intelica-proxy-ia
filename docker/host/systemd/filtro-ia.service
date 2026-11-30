@@ -1,0 +1,16 @@
+# Levanta filtro-ia y relay-bd con los tags del ultimo despliegue. Antes del
+# primer despliegue no hace nada (no existe filtro-ia.env).
+[Unit]
+Description=filtro-ia: filtro y relay-bd
+After=docker.service filtro-ia-secretos.service filtro-ia-red.service
+Requires=docker.service filtro-ia-secretos.service filtro-ia-red.service
+ConditionPathExists=/etc/filtro-ia/filtro-ia.env
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/docker compose -f /etc/filtro-ia/compose.yaml --env-file /etc/filtro-ia/filtro-ia.env up -d --remove-orphans filtro-ia relay-bd
+ExecStop=/usr/bin/docker compose -f /etc/filtro-ia/compose.yaml --env-file /etc/filtro-ia/filtro-ia.env stop
+
+[Install]
+WantedBy=multi-user.target

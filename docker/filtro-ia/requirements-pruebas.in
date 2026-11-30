@@ -1,0 +1,3 @@
+# Solo para la etapa de pruebas de la imagen (T4): el SDK del lock de sfb.
+-c requirements.txt
+anthropic==1.5.0

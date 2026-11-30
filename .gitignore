@@ -11,3 +11,9 @@ venv/
 
 # Sistema
 .DS_Store
+
+# Terraform
+.terraform/
+*.tfplan
+tfplan*
+plan.log
