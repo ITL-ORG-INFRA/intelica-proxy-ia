@@ -69,15 +69,21 @@ jobs:
         working-directory: infra/filtro-ia
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.16.2
+      # Sin actions de terceros: el repo solo permite actions/* y
+      # aws-actions/configure-aws-credentials. Binarios oficiales con su sha256.
+      - name: Instalar terraform 1.16.2 y tflint v0.64.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -fsSLo terraform.zip https://releases.hashicorp.com/terraform/1.16.2/terraform_1.16.2_linux_amd64.zip
+          echo "0d17011f0c4664539b164b044903d04e296c86c13cb9f28040076c65cfb3985a  terraform.zip" | sha256sum -c -
+          curl -fsSLo tflint.zip https://github.com/terraform-linters/tflint/releases/download/v0.64.0/tflint_linux_amd64.zip
+          echo "cca9d13e2e1d7a2c627af60ff899a3c9b74212899416aeb96ec764d2ef954537  tflint.zip" | sha256sum -c -
+          mkdir -p bin && unzip -oq terraform.zip -d bin && unzip -oq tflint.zip -d bin
+          echo "$PWD/bin" >> "$GITHUB_PATH"
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false
       - run: terraform validate
-      - uses: terraform-linters/setup-tflint@v4
-        with:
-          tflint_version: v0.64.0
       - run: tflint --init && tflint --var-file=terraform.dev.tfvars
 
   scripts:
