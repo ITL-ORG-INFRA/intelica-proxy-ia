@@ -7,6 +7,9 @@
 # y no con '-x' porque '-x python' pregunta por un fichero ./python en el
 # directorio actual — que no existe, asi que CI moria diciendo "crea el venv"
 # con el interprete perfectamente instalado.
+#
+# Las suites del filtro que necesitan uvicorn o el SDK de sfb (canary y
+# contrato) corren en la imagen: docker build -f docker/filtro-ia/Dockerfile --target pruebas .
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="${PYTHON:-.venv/bin/python}"
@@ -17,7 +20,9 @@ for prueba in tests/detectores_test.py tests/detection2_test.py \
               tests/envelope_test.py tests/fixtures_test.py \
               tests/e2e_test.py tests/manifiesto_test.py \
               tests/nombres_test.py tests/contrato_test.py \
-              tests/limpieza_test.py; do
+              tests/limpieza_test.py \
+              tests/filtro_politica_test.py tests/filtro_datos_personales_test.py \
+              tests/filtro_servidor_test.py tests/filtro_modulos_test.py; do
   echo; echo "=============== $prueba ==============="
   "$PY" "$prueba" || fallos=$((fallos+1))
 done

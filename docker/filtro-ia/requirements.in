@@ -1,0 +1,6 @@
+# Dependencias del filtro. Se compilan con hash a requirements.txt:
+#   docker/filtro-ia/compilar-requisitos.sh
+# Solo lo imprescindible: el filtro es un componente PCI y cada paquete es
+# alcance de auditoria. Sin [standard] en uvicorn (sin uvloop ni httptools).
+uvicorn
+httpx

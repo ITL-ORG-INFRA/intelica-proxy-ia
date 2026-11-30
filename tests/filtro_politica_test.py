@@ -1,0 +1,141 @@
+"""T1 y T2: la politica sincrona y la integridad de lo que se reenvia.
+
+    .venv/bin/python tests/filtro_politica_test.py
+"""
+import base64
+import copy
+import json
+
+from filtro_dobles import FIRMA, ck, cuerpo_sfb, terminar
+
+from filtro import acciones, escaneo
+
+
+def reglas(resultado):
+    return sorted({h.regla for h in resultado.hallazgos})
+
+
+def bloqueantes(resultado):
+    return sorted({h.regla for h in resultado.bloqueantes})
+
+
+print("== T1: formas reales de sfb ==")
+r = escaneo.escanear_peticion(cuerpo_sfb())
+ck("la peticion real de sfb (system, tools, thinking, tool_use, tool_result) pasa limpia",
+   r.hallazgos == [], [h.como_dict() for h in r.hallazgos])
+
+r = escaneo.escanear_peticion({"model": "claude-sonnet-5-5", "messages": [
+    {"role": "user", "content": "hola"}]})
+ck("content como texto plano pasa", not r.hallazgos, reglas(r))
+
+conteo = cuerpo_sfb(stream=False)
+del conteo["max_tokens"]
+ck("la forma de count_tokens (sin max_tokens) pasa", not escaneo.escanear_peticion(conteo).hallazgos)
+
+redactado = cuerpo_sfb()
+redactado["messages"][1]["content"].insert(0, {"type": "redacted_thinking", "data": FIRMA * 3})
+ck("redacted_thinking en assistant pasa (D10)", not escaneo.escanear_peticion(redactado).bloquea,
+   reglas(escaneo.escanear_peticion(redactado)))
+
+print("\n== T1: lo que se rechaza ==")
+c = cuerpo_sfb(metadata={"user_id": "x"})
+ck("clave desconocida -> vl.schema.unknown_key", "vl.schema.unknown_key" in bloqueantes(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb()
+c["messages"][0]["content"].append({"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                                 "data": "iVBORw0KGgo="}})
+r = escaneo.escanear_peticion(c)
+ck("bloque image -> esquema.bloque", "esquema.bloque" in bloqueantes(r), reglas(r))
+
+c = cuerpo_sfb()
+c["messages"][2]["content"][0]["content"] = [{"type": "text", "text": "rows"}]
+r = escaneo.escanear_peticion(c)
+ck("tool_result.content como lista -> bloquea", r.bloquea and "esquema.bloque" in reglas(r), reglas(r))
+
+c = cuerpo_sfb()
+c["messages"][0]["content"].append({"type": "thinking", "thinking": "x", "signature": "y"})
+ck("thinking en un mensaje de user -> esquema.bloque", "esquema.bloque" in bloqueantes(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb()
+c["messages"].append({"role": "system", "content": "x"})
+ck("rol desconocido -> esquema.rol", "esquema.rol" in bloqueantes(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb(output_config={"effort": "infinito"})
+ck("effort fuera de la lista -> esquema.valor", "esquema.valor" in bloqueantes(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb()
+c["tools"][0]["input_schema"]["properties"]["card_number"] = {"type": "string"}
+r = escaneo.escanear_peticion(c)
+ck("campo sensible dentro de input_schema -> capa 2", {"vl.field_name", "campo"} & set(bloqueantes(r)), reglas(r))
+
+print("\n== T1: contenido ==")
+c = cuerpo_sfb("El numero es 4111111111111111 gracias")
+r = escaneo.escanear_peticion(c)
+ck("PAN en el texto de user -> bloquea con filtro_ia_chd", r.bloquea and r.tipo_error() == "filtro_ia_chd", reglas(r))
+ck("el mensaje del 400 no lleva el PAN", "4111" not in r.mensaje(), r.mensaje())
+
+c = cuerpo_sfb()
+c["messages"][1]["content"][2]["input"]["limit"] = 4111111111111111
+r = escaneo.escanear_peticion(c)
+ck("PAN como entero en tool_use.input -> bloquea", "pan" in bloqueantes(r), reglas(r))
+
+c = cuerpo_sfb()
+c["messages"][2]["content"][0]["content"] = "banda ;4111111111111111=25121011000000000?"
+ck("track 2 en un tool_result -> bloquea", "sad_track" in bloqueantes(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb("Pago con ４１１１１１１１１１１１１１１１")
+ck("PAN en ancho completo -> bloquea", "pan" in bloqueantes(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb()
+c["messages"][1]["content"][1]["text"] = "Numero 4111​1111​1111​1111"
+ck("PAN con ancho cero en un texto de assistant -> bloquea", "pan" in bloqueantes(escaneo.escanear_peticion(c)))
+
+pdf = base64.b64encode(b"%PDF-1.7\n" + b"x" * 64).decode()
+c = cuerpo_sfb(f"adjunto {pdf}")
+ck("PDF en base64 en el texto -> capa 5 bloquea", "binary" in bloqueantes(escaneo.escanear_peticion(c)))
+
+png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64).decode()
+c = cuerpo_sfb()
+c["messages"][1]["content"][0]["signature"] = png
+ck("una signature con cabecera PNG no dispara la capa 5 (es opaca)",
+   "binary" not in reglas(escaneo.escanear_peticion(c)))
+
+c = cuerpo_sfb()
+c["messages"][1]["content"][0]["signature"] = "abc4111111111111111xyz"
+ck("pero un PAN dentro de la signature si bloquea (capas 3 y 4)",
+   "pan" in bloqueantes(escaneo.escanear_peticion(c)))
+
+print("\n== D2: CVV y PIN en contexto se registran ==")
+for frase, regla in (("PIN-based debit transactions: USD 0.0150", "sad_pin"),
+                     ("CVC 2 Validation Service fee 0.0025", "sad_cvv")):
+    r = escaneo.escanear_peticion(cuerpo_sfb(frase))
+    ck(f"'{frase}' -> {regla} registrado, no bloquea", regla in reglas(r) and not r.bloquea, reglas(r))
+
+print("\n== D-1 y D-2..D-7 ==")
+r = escaneo.escanear_peticion(cuerpo_sfb("Driver={ODBC Driver 18};Server=x;Uid=sfb;Pwd=SuperSecreta1;"))
+ck("una cadena de conexion con Pwd= -> bloquea con filtro_ia_secreto",
+   r.bloquea and r.tipo_error() == "filtro_ia_secreto", reglas(r))
+r = escaneo.escanear_peticion(cuerpo_sfb("Contact pricing@bank.example for details"))
+ck("un correo se registra y no bloquea", "dp.correo" in reglas(r) and not r.bloquea, reglas(r))
+
+print("\n== detection2 es solo metrica (D3) ==")
+ck("d2.pan registra", acciones.accion("d2.pan")[0] == acciones.REGISTRAR)
+ck("una regla desconocida bloquea (falla cerrado)", acciones.bloquea("regla-que-no-existe"))
+
+print("\n== T2: integridad de lo que se reenvia ==")
+original = cuerpo_sfb("Ｆｅｅ​ ２CB4111 ™")
+antes = copy.deepcopy(original)
+r = escaneo.escanear_peticion(original)
+enviar = r.enviar
+ck("el cuerpo recibido no se modifica en el lugar", original == antes)
+ck("el texto de user viaja normalizado", enviar["messages"][0]["content"][0]["text"] == "Fee 2CB4111 TM",
+   enviar["messages"][0]["content"][0]["text"])
+ck("thinking, signature, text y tool_use de assistant viajan iguales",
+   enviar["messages"][1] == antes["messages"][1])
+ck("tool_use_id y tool_use.id no cambian",
+   enviar["messages"][2]["content"][0]["tool_use_id"] == antes["messages"][2]["content"][0]["tool_use_id"])
+ck("las claves no cambian", json.dumps(sorted(enviar)) == json.dumps(sorted(antes)))
+ck("normalizar dos veces da lo mismo (el cache de prompt sigue acertando)",
+   escaneo.escanear_peticion(enviar).enviar == enviar)
+
+terminar()

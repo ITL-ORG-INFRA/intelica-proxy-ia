@@ -295,6 +295,7 @@ llevan carpetas extra porque reutilizan los detectores: `verifier` y `fetcher`.
 | [EJEMPLO.md](docs/EJEMPLO.md) | Paso a paso de un lote real de varias partes: qué contiene cada fichero y en qué orden se sube |
 | [PARA-PRODUCTORES.md](docs/PARA-PRODUCTORES.md) | Guía para quien manda lotes. Es la que se pasa a los equipos |
 | [FRONTERA-CON-TERRAFORM.md](docs/FRONTERA-CON-TERRAFORM.md) | Quién manda sobre qué recurso, y qué exige el repo de Terraform |
+| [FILTRO-SINCRONO.md](docs/FILTRO-SINCRONO.md) | `filtro-ia`: el filtro síncrono para sfb-cat-ai (Messages API en streaming), con las mismas políticas. Su infra está en [infra/filtro-ia](infra/filtro-ia/README.md) |
 | [PROMPT-TERRAFORM-MANIFIESTO.md](docs/PROMPT-TERRAFORM-MANIFIESTO.md) | Cambio en Terraform: disparo del submitter por `_MANIFEST.json` |
 | [PLAN-COLA-SUPERVISOR.md](docs/PLAN-COLA-SUPERVISOR.md) | **Pendiente.** Sustituir el polling por horario por una cola SQS — lado del código |
 | [PROMPT-TERRAFORM-COLA.md](docs/PROMPT-TERRAFORM-COLA.md) | **Pendiente.** Lo mismo, lado de la infraestructura |

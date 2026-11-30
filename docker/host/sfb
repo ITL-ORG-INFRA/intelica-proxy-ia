@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Corre un comando de sfb-cat-ai detras del filtro.
+#
+#   sudo sfb infer --dry-run --count-tokens ...    # ensayo T6 (filtro en modo ensayo)
+#   sudo sfb infer ...                             # con el filtro en modo aplicar
+#
+# El contenedor vive en la red 'interna': solo ve a filtro-ia y a relay-bd.
+# /srv/sfb/datos es su /datos (snippets, guias, logs de extract).
+set -euo pipefail
+ETC=/etc/filtro-ia
+[[ -f "$ETC/filtro-ia.env" ]] || { echo "sin desplegar: correr filtro-ia-desplegar primero" >&2; exit 1; }
+grep -q '^TAG_SFB=sin-desplegar$' "$ETC/filtro-ia.env" && {
+  echo "no hay imagen de sfb desplegada: filtro-ia-desplegar --sfb <tag>" >&2; exit 1; }
+exec docker compose -f "$ETC/compose.yaml" --env-file "$ETC/filtro-ia.env" \
+  --profile sfb run --rm sfb-cat-ai "$@"
