@@ -1,15 +1,5 @@
-variable "aws_region" {
-  description = "Region de la cuenta."
-  type        = string
-}
-
-variable "account_id" {
-  description = "Cuenta donde se aplica. El provider se niega a tocar otra."
-  type        = string
-}
-
 variable "global_tags" {
-  description = "coid, assetid, apid y env. Van a default_tags."
+  description = "coid, assetid, apid y env de filtro-ia (apid = proxy-ia). Van en cada recurso y pisan los default_tags de quien llama."
   type        = map(string)
 
   validation {
@@ -62,27 +52,33 @@ variable "denver_ip" {
 # --- EC2 ---------------------------------------------------------------------
 
 variable "instance_type" {
-  type = string
+  description = "t3.small: el costo aprobado el 2026-11-30 (opcion A) se calculo con este tipo."
+  type        = string
+  default     = "t3.small"
 }
 
 variable "root_volume_gb" {
   description = "gp3. Imagenes de sfb (ODBC, pdfplumber) y del filtro, y /srv/sfb."
   type        = number
+  default     = 30
 }
 
 variable "ami_ssm_parameter" {
   description = "Parametro publico de SSM con la AMI de Amazon Linux 2023. Se lee al crear; despues la AMI no cambia sola (ignore_changes)."
   type        = string
+  default     = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
 
 variable "compose_version" {
   description = "Version del plugin docker compose (GitHub releases de docker/compose)."
   type        = string
+  default     = "v5.8.1"
 }
 
 variable "compose_sha256" {
   description = "sha256 de docker-compose-linux-x86_64 de esa version. Fijado aca: si el binario cambia, el arranque falla."
   type        = string
+  default     = "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359"
 
   validation {
     condition     = can(regex("^[0-9a-f]{64}$", var.compose_sha256))
@@ -93,24 +89,31 @@ variable "compose_sha256" {
 # --- horario (D7-b) ----------------------------------------------------------
 
 variable "horario" {
-  description = "Encendido y apagado por EventBridge Scheduler, en la zona indicada."
+  description = "Encendido y apagado por EventBridge Scheduler, en la zona indicada. Default: opcion A aprobada el 2026-11-30 (12 h de lunes a viernes)."
   type = object({
     habilitado = bool
     zona       = string
     encender   = string
     apagar     = string
   })
+  default = {
+    habilitado = true
+    zona       = "America/Lima"
+    encender   = "cron(0 8 ? * MON-FRI *)"
+    apagar     = "cron(0 20 ? * MON-FRI *)"
+  }
 }
 
 # --- observabilidad ----------------------------------------------------------
 
-variable "sns_topic_name" {
-  description = "Topic de alarmas de proxy-ia (lo crea intelica-portal-infra). Se reusa."
+variable "sns_topic_arn" {
+  description = "Topic de alarmas de proxy-ia. En portal-infra: module.proxy_ia[0].alarms_topic_arn."
   type        = string
 }
 
 variable "log_retention_days" {
-  type = number
+  type    = number
+  default = 90
 }
 
 # --- CI ----------------------------------------------------------------------

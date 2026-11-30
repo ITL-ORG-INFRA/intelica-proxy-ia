@@ -1,4 +1,11 @@
 locals {
+  region = data.aws_region.actual.region
+  cuenta = data.aws_caller_identity.actual.account_id
+
+  # El provider de portal-infra pone sus default_tags (apid=portal). Cada
+  # recurso de aca lleva los suyos (apid=proxy-ia, c_cost), que pisan a esos.
+  tags = merge(var.global_tags, { c_cost = var.cost_center })
+
   pre   = var.prefix_resource_name
   stack = var.stack_number
 
@@ -27,5 +34,5 @@ locals {
     sfb    = "${local.pre}-ecr-sfb-cat-ai-${local.stack}"
   }
 
-  registro_ecr = "${var.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
+  registro_ecr = "${local.cuenta}.dkr.ecr.${local.region}.amazonaws.com"
 }

@@ -1,4 +1,4 @@
-# tflint de Intelica para repos de infra. Copiar a la raíz del repo.
+# tflint de Intelica. Este modulo no tiene default_tags: los tags van en cada recurso.
 # Primera vez: tflint --init
 
 config {
