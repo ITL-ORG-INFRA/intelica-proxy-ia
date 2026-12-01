@@ -11,7 +11,7 @@ En portal-infra (`main.tf`):
 ```hcl
 module "filtro_ia" {
   count  = try(var.filtro_ia.enabled, false) ? 1 : 0
-  source = "git::ssh://git@github.com/ITL-ORG-INFRA/intelica-proxy-ia.git//modules/filtro-ia?ref=v1.0.0"
+  source = "git::ssh://git@github.com/ITL-ORG-INFRA/intelica-proxy-ia.git//modules/filtro-ia?ref=v1.1.0"
 
   global_tags          = var.filtro_ia.global_tags # apid = proxy-ia
   cost_center          = var.filtro_ia.cost_center # CUOTAS
@@ -134,6 +134,8 @@ Por SSM Session Manager (consola de EC2 → Connect → Session Manager), o con 
 sudo filtro-ia-desplegar --filtro <tag> --relay <tag> --sfb <tag>
 ```
 
+`--sfb` es opcional: sin imagen de sfb, el filtro y el relay se despliegan igual.
+
 El primer despliegue queda en **modo ensayo**: el filtro escanea y registra, solo atiende `count_tokens` y `/v1/messages` responde 503. Con el filtro en ensayo se corre el ensayo T6:
 
 ```bash
@@ -147,6 +149,8 @@ sudo filtro-ia-desplegar --modo aplicar
 ```
 
 Otros: `sudo filtro-ia-desplegar --estado`, `sudo filtro-ia-desplegar --volver` (tags anteriores).
+
+**Red dentro de la EC2** (`docker/host/filtro-ia-red.sh`): los contenedores no llegan a 10/8, 172.16/12, 192.168/16 ni a IMDS. Las excepciones son el relay a Denver (`10.12.3.127:1433`) y el filtro al **DNS de la VPC** (`10.12.0.2:53`): el DNS embebido de Docker reenvía desde la red del contenedor, y sin esa regla el filtro no resuelve `api.anthropic.com`. Los logs de los contenedores los manda Docker desde el host al VPC endpoint de CloudWatch Logs, cuyo SG tiene que dejar entrar al SG del filtro (en portal-infra: `aws_vpc_security_group_ingress_rule.logs_endpoint_desde_filtro_ia`).
 
 Las guías y snippets de sfb van en `/srv/sfb/datos/{guias,snippets}` (son confidenciales: no van a la imagen ni a S3 público). Ojo: si cambian los scripts del host, Terraform **reemplaza** la EC2 (`user_data_replace_on_change`) y `/srv/sfb` se pierde.
 

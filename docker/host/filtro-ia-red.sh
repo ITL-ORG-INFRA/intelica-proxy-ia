@@ -13,7 +13,10 @@
 #
 # Contenedores (DOCKER-USER):
 #   - relay-bd (172.30.11.20): solo 10.12.3.127:1433;
-#   - filtro-ia (172.30.11.10): solo 443 a direcciones publicas;
+#   - filtro-ia (172.30.11.10): solo 443 a direcciones publicas y DNS (53) al
+#     resolver de la VPC (10.12.0.2). El DNS embebido de Docker reenvia las
+#     consultas desde la red del contenedor: sin esta regla, el corte a 10/8
+#     deja al filtro sin resolver api.anthropic.com (ConnectTimeout);
 #   - nadie: IMDS, link-local ni redes privadas;
 #   - la red 'interna' (172.30.10.0/24) no tiene salida (internal: true).
 #
@@ -25,6 +28,7 @@ DOCKER=172.30.0.0/16
 FILTRO=172.30.11.10/32
 RELAY=172.30.11.20/32
 DENVER=10.12.3.127/32
+RESOLVER=10.12.0.2/32   # resolver de la VPC: base del CIDR + 2
 VPC=10.12.0.0/16
 
 # --- host --------------------------------------------------------------------
@@ -48,6 +52,8 @@ d() { iptables -A DOCKER-USER "$@"; }
 d -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 d -s "$DOCKER" -d "$DOCKER" -j RETURN
 d -s "$RELAY" -d "$DENVER" -p tcp --dport 1433 -j RETURN
+d -s "$FILTRO" -d "$RESOLVER" -p udp --dport 53 -j RETURN
+d -s "$FILTRO" -d "$RESOLVER" -p tcp --dport 53 -j RETURN
 d -s "$DOCKER" -d 169.254.0.0/16 -j DROP
 d -s "$DOCKER" -d 10.0.0.0/8 -j DROP
 d -s "$DOCKER" -d 172.16.0.0/12 -j DROP

@@ -50,7 +50,7 @@ Los módulos reusados (`normalize`, `detectors`, `sanitize`, `detect`, `policy`,
 
 El mensaje de un rechazo dice capa, regla y ruta. Nunca el valor. Los logs tampoco (`src/common/logs.py`).
 
-**Modos.** `FILTRO_MODO=ensayo` escanea, registra lo que habría hecho y reenvía, pero solo `count_tokens` (`/v1/messages` da 503). `aplicar` es el normal. El primer despliegue queda en ensayo.
+**Modos.** `FILTRO_MODO=ensayo` escanea, registra lo que habría hecho y reenvía, pero solo `count_tokens` (`/v1/messages` da 503). Lo que habría bloqueado vuelve con la cabecera `x-filtro-veredicto: ensayo_bloquearia`, y el canary la cuenta como detección: en ensayo, el canary solo suena si el filtro deja de detectar. `aplicar` es el normal. El primer despliegue queda en ensayo.
 
 ## Alarmas (topic de proxy-ia)
 
