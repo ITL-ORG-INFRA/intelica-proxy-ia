@@ -54,7 +54,7 @@ El mensaje de un rechazo dice capa, regla y ruta. Nunca el valor. Los logs tampo
 
 ## Alarmas (topic de proxy-ia)
 
-`chd`, `pan-respuesta`, `secreto` y `canary` son CRÍTICAS. `esquema` (un campo nuevo del SDK) y `sad-contexto` son AVISO. Todas salen de la línea JSON `peticion` del log group `/aws/ec2/itl-0003-proxy-ia-dev-ec2-filtro-ia-03`; el detalle está en los eventos `hallazgo` (capa, regla, ruta, sin valores).
+`chd`, `pan-respuesta`, `secreto` y `canary` son CRÍTICAS. `esquema` (un campo nuevo del SDK) y `sad-contexto` son AVISO. Todas salen de la línea JSON `peticion` del log group `/aws/ec2/itl-0003-proxy-ia-dev-ec2-filtro-ia-03`; el detalle está en los eventos `hallazgo` (capa, regla, ruta, sin valores). Las peticiones del canary (el texto exacto de un caso de `src/canary/cases.py`) se escanean y bloquean igual, pero se registran como `canary_peticion` y `canary_hallazgo`: así sus PANes de prueba no hacen sonar `chd` ni `sad-contexto` cada hora. El canary tiene su propia alarma (`canary_resumen`).
 
 ## Pruebas
 

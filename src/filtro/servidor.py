@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, FrozenSet, List, Optional, Tuple
 
 import httpx
+from cases import CASES
 from logs import get_logger
 
 from filtro import acciones, escaneo, sse
@@ -57,6 +58,27 @@ MODO_ENSAYO = "ensayo"
 #: La lee el canary: distingue "detecto y dejo pasar por ensayo" de "no detecto".
 #: sfb no la mira (el SDK ignora cabeceras que no conoce).
 CABECERA_VEREDICTO = b"x-filtro-veredicto"
+
+#: Los textos que manda el canary (src/canary/cases.py, el mismo archivo que usa
+#: el canary). Una peticion que es exactamente uno de ellos se registra como
+#: canary_peticion / canary_hallazgo y no como peticion / hallazgo: los metric
+#: filters de las alarmas (chd, sad-contexto...) miran solo los segundos, y el
+#: canary manda PANes de prueba a proposito cada hora. Sigue escaneandose y
+#: bloqueandose igual. Para tapar un PAN real habria que mandar el texto exacto
+#: de un caso, que son PANes de prueba publicados.
+_TEXTOS_CANARY = frozenset(texto for _, texto in CASES)
+
+
+def _es_canary(ruta: str, cuerpo: Any) -> bool:
+    if ruta != RUTA_CONTAR or not isinstance(cuerpo, dict) or set(cuerpo) != {"model", "messages"}:
+        return False
+    mensajes = cuerpo["messages"]
+    if not (isinstance(mensajes, list) and len(mensajes) == 1 and isinstance(mensajes[0], dict)):
+        return False
+    texto = mensajes[0].get("content")
+    return (set(mensajes[0]) == {"role", "content"} and mensajes[0]["role"] == "user"
+            and isinstance(texto, str) and texto in _TEXTOS_CANARY)
+
 
 #: tope de lineas de hallazgo por peticion en el log
 MAX_LINEAS_HALLAZGO = 50
@@ -233,6 +255,8 @@ class Filtro:
             return
         if isinstance(cuerpo, dict) and isinstance(cuerpo.get("model"), str):
             datos["modelo"] = cuerpo["model"][:64]
+        if _es_canary(registro.ruta_http, cuerpo):
+            datos["_canary"] = True
 
         if self.config.modo == MODO_ENSAYO and registro.ruta_http == RUTA_MENSAJES:
             datos["veredicto"] = "ensayo_sin_inferencia"
@@ -428,7 +452,8 @@ class Filtro:
             conteo[clave] = conteo.get(clave, 0) + 1
             if indice < MAX_LINEAS_HALLAZGO:
                 log.info("hallazgo", extra={
-                    "ctx_evento": "hallazgo", "ctx_request_id": registro.request_id,
+                    "ctx_evento": "canary_hallazgo" if registro.datos.get("_canary") else "hallazgo",
+                    "ctx_request_id": registro.request_id,
                     "ctx_fase": fase, "ctx_capa": hallazgo.capa, "ctx_regla": hallazgo.regla,
                     "ctx_ruta": hallazgo.ruta, "ctx_detalle": hallazgo.detalle,
                     "ctx_accion": hallazgo.accion, "ctx_clase": hallazgo.clase,
@@ -440,7 +465,7 @@ class Filtro:
         for clave, valor in registro.datos.get("_conteo", {}).items():
             extra[f"ctx_{clave}"] = valor
         extra.update({
-            "ctx_evento": "peticion",
+            "ctx_evento": "canary_peticion" if registro.datos.get("_canary") else "peticion",
             "ctx_request_id": registro.request_id,
             "ctx_ruta_http": registro.ruta_http,
             "ctx_politicas": self.config.version_politicas,
