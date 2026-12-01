@@ -20,7 +20,8 @@ if [[ -n "$(git -C "$sfb" status --porcelain)" ]]; then
 fi
 revision="$(git -C "$sfb" rev-parse --short=12 HEAD)"
 
-docker build \
+# --provenance/--sbom=false: un solo manifiesto con tag (ver .github/workflows/filtro.yml)
+docker build --provenance=false --sbom=false \
   -f docker/sfb-cat-ai/Dockerfile \
   --build-context filtro=docker/sfb-cat-ai \
   --build-arg "SFB_REVISION=${revision}" \

@@ -14,10 +14,13 @@
 # de la imagen del filtro (mismo commit) -> escribe filtro-ia.env -> compose up
 # -> espera healthy -> corre el canary una vez.
 set -euo pipefail
+# Las dos rutas se pueden cambiar solo para tests/host_test.sh. Corre como root
+# (sudo o SSM), y sudo limpia el entorno.
+ETC="${FILTRO_IA_ETC:-/etc/filtro-ia}"
+RED="${FILTRO_IA_RED:-/usr/local/sbin/filtro-ia-red}"
 # shellcheck source=/dev/null
-source /etc/filtro-ia/instancia.env   # AWS_REGION ECR REPO_FILTRO REPO_RELAY REPO_SFB LOG_GROUP
+source "$ETC/instancia.env"   # AWS_REGION ECR REPO_FILTRO REPO_RELAY REPO_SFB LOG_GROUP
 
-ETC=/etc/filtro-ia
 ENV_ACTUAL="$ETC/filtro-ia.env"
 ENV_ANTERIOR="$ETC/filtro-ia.env.anterior"
 COMPOSE="$ETC/compose.yaml"
@@ -49,6 +52,10 @@ if [[ "${1:-}" == "--volver" ]]; then
   modo="$(leer FILTRO_MODO "$ENV_ANTERIOR")"
   shift
 fi
+
+# 'sin-desplegar' es la marca que se escribe abajo cuando sfb no tiene imagen:
+# no es un tag. Leida como tag, el pull de sfb fallaba en el segundo despliegue.
+if [[ "$tag_sfb" == "sin-desplegar" ]]; then tag_sfb=""; fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -94,7 +101,7 @@ FILTRO_MODO=$modo
 ENV
 mv -f "$ENV_ACTUAL.nuevo" "$ENV_ACTUAL"
 
-/usr/local/sbin/filtro-ia-red
+"$RED"
 compose up -d --remove-orphans filtro-ia relay-bd
 
 for _ in $(seq 1 30); do

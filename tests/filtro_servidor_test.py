@@ -139,6 +139,13 @@ async def principal():
     r = await pedir(filtro, C, conteo)
     ck("ensayo: count_tokens con hallazgo se reenvia igual y devuelve el conteo",
        r.status_code == 200 and r.json() == {"input_tokens": 77}, r.text)
+    ck("ensayo: lo que se habria bloqueado vuelve con x-filtro-veredicto: ensayo_bloquearia",
+       r.headers.get("x-filtro-veredicto") == "ensayo_bloquearia", dict(r.headers))
+    limpio_ensayo = cuerpo_sfb(stream=False)
+    del limpio_ensayo["max_tokens"]
+    r = await pedir(filtro, C, limpio_ensayo)
+    ck("ensayo: una peticion limpia no lleva la cabecera",
+       r.status_code == 200 and "x-filtro-veredicto" not in r.headers, dict(r.headers))
 
     print("\n== count_tokens en modo aplicar ==")
     falso = AnthropicFalso()

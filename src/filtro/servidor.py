@@ -53,6 +53,11 @@ _PREFIJO_LIMITES = "anthropic-ratelimit-"
 MODO_APLICAR = "aplicar"
 MODO_ENSAYO = "ensayo"
 
+#: en ensayo, lo que se reenvia aunque se habria bloqueado lleva esta cabecera.
+#: La lee el canary: distingue "detecto y dejo pasar por ensayo" de "no detecto".
+#: sfb no la mira (el SDK ignora cabeceras que no conoce).
+CABECERA_VEREDICTO = b"x-filtro-veredicto"
+
 #: tope de lineas de hallazgo por peticion en el log
 MAX_LINEAS_HALLAZGO = 50
 
@@ -337,6 +342,8 @@ class Filtro:
         cabeceras = _cabeceras_de_vuelta(respuesta)
         cabeceras = [(n, v) for n, v in cabeceras if n != b"content-length"]
         cabeceras.append((b"content-length", str(len(crudo)).encode()))
+        if registro.datos.get("veredicto") == "ensayo_bloquearia":
+            cabeceras.append((CABECERA_VEREDICTO, b"ensayo_bloquearia"))
         await self._enviar(send, estado, cabeceras, crudo)
 
     async def _stream(self, send: Send, registro: Registro, respuesta: httpx.Response) -> None:
