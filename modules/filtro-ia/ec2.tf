@@ -6,7 +6,7 @@ locals {
   host = "${path.module}/../../docker/host"
 
   instancia_env = <<-ENV
-    AWS_REGION=${var.aws_region}
+    AWS_REGION=${local.region}
     ECR=${local.registro_ecr}
     REPO_FILTRO=${local.repos.filtro}
     REPO_RELAY=${local.repos.relay}
@@ -40,32 +40,28 @@ locals {
   url_compose    = "https://github.com/docker/compose/releases/download/${var.compose_version}/docker-compose-linux-x86_64"
 }
 
-data "cloudinit_config" "filtro" {
-  gzip          = true
-  base64_encode = true
-
-  part {
-    content_type = "text/cloud-config"
-    content = yamlencode({
-      write_files = [for a in local.archivos : merge(a, { owner = "root:root" })]
-      runcmd = [
-        ["dnf", "install", "-y", "docker"],
-        ["install", "-d", "-m", "0755", "/usr/local/lib/docker/cli-plugins"],
-        ["curl", "-fsSL", "--retry", "5", "-o", local.plugin_compose, local.url_compose],
-        ["sh", "-c", "echo '${var.compose_sha256}  ${local.plugin_compose}' | sha256sum -c -"],
-        ["chmod", "0755", local.plugin_compose],
-        ["install", "-d", "-m", "0750", "/etc/filtro-ia"],
-        ["install", "-d", "-o", "10002", "-g", "10000", "/srv/sfb", "/srv/sfb/datos", "/srv/sfb/datos/snippets",
-        "/srv/sfb/datos/guias", "/srv/sfb/datos/logs", "/srv/sfb/scratch"],
-        ["systemctl", "daemon-reload"],
-        ["systemctl", "enable", "docker.service", "filtro-ia-secretos.service", "filtro-ia-red.service",
-        "filtro-ia.service", "filtro-ia-canary.timer"],
-        ["systemctl", "start", "filtro-ia-secretos.service"],
-        ["systemctl", "start", "docker.service"],
-        ["systemctl", "start", "filtro-ia-red.service", "filtro-ia-canary.timer"],
-      ]
-    })
-  }
+# cloud-config gzip en base64: cloud-init lo descomprime solo. Sin el provider
+# cloudinit, quien instancia el modulo no tiene que sumar otro provider.
+locals {
+  cloud_config = "#cloud-config\n${yamlencode({
+    write_files = [for a in local.archivos : merge(a, { owner = "root:root" })]
+    runcmd = [
+      ["dnf", "install", "-y", "docker"],
+      ["install", "-d", "-m", "0755", "/usr/local/lib/docker/cli-plugins"],
+      ["curl", "-fsSL", "--retry", "5", "-o", local.plugin_compose, local.url_compose],
+      ["sh", "-c", "echo '${var.compose_sha256}  ${local.plugin_compose}' | sha256sum -c -"],
+      ["chmod", "0755", local.plugin_compose],
+      ["install", "-d", "-m", "0750", "/etc/filtro-ia"],
+      ["install", "-d", "-o", "10002", "-g", "10000", "/srv/sfb", "/srv/sfb/datos", "/srv/sfb/datos/snippets",
+      "/srv/sfb/datos/guias", "/srv/sfb/datos/logs", "/srv/sfb/scratch"],
+      ["systemctl", "daemon-reload"],
+      ["systemctl", "enable", "docker.service", "filtro-ia-secretos.service", "filtro-ia-red.service",
+      "filtro-ia.service", "filtro-ia-canary.timer"],
+      ["systemctl", "start", "filtro-ia-secretos.service"],
+      ["systemctl", "start", "docker.service"],
+      ["systemctl", "start", "filtro-ia-red.service", "filtro-ia-canary.timer"],
+    ]
+  })}"
 }
 
 resource "aws_instance" "filtro" {
@@ -76,7 +72,7 @@ resource "aws_instance" "filtro" {
   iam_instance_profile        = aws_iam_instance_profile.ec2.name
   associate_public_ip_address = false
   monitoring                  = false
-  user_data_base64            = data.cloudinit_config.filtro.rendered
+  user_data_base64            = base64gzip(local.cloud_config)
 
   # cloud-init solo corre en el primer arranque: si cambian los scripts del
   # host, la EC2 se reemplaza (el plan lo muestra como replace y el guard del
@@ -101,13 +97,13 @@ resource "aws_instance" "filtro" {
     volume_size           = var.root_volume_gb
     encrypted             = true
     delete_on_termination = true
-    tags                  = merge(var.global_tags, { c_cost = var.cost_center, Name = local.nombre.ebs_raiz })
+    tags                  = merge(local.tags, { Name = local.nombre.ebs_raiz })
   }
 
-  tags = {
+  tags = merge(local.tags, {
     Name     = local.nombre.ec2
     schedule = "filtro-ia"
-  }
+  })
 
   lifecycle {
     # La AMI se fija al crear. Una AMI nueva de AL2023 no reemplaza la EC2 sola.

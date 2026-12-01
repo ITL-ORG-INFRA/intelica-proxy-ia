@@ -12,8 +12,6 @@ venv/
 # Sistema
 .DS_Store
 
-# Terraform
+# Terraform (modules/filtro-ia es un modulo: sin lock ni state en este repo)
 .terraform/
-*.tfplan
-tfplan*
-plan.log
+.terraform.lock.hcl

@@ -8,7 +8,7 @@ resource "aws_security_group" "filtro" {
   description = "filtro-ia: sin entrada; salida 443 (Anthropic, SSM, ECR) y 1433 a Denver Dev"
   vpc_id      = var.vpc_id
 
-  tags = { Name = local.nombre.sg }
+  tags = merge(local.tags, { Name = local.nombre.sg })
 
   lifecycle {
     precondition {
@@ -26,7 +26,7 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   to_port           = 443
   cidr_ipv4         = "0.0.0.0/0"
 
-  tags = { Name = "${local.nombre.sg}-salida-443" }
+  tags = merge(local.tags, { Name = "${local.nombre.sg}-salida-443" })
 }
 
 resource "aws_vpc_security_group_egress_rule" "denver" {
@@ -37,7 +37,7 @@ resource "aws_vpc_security_group_egress_rule" "denver" {
   to_port           = 1433
   cidr_ipv4         = "${var.denver_ip}/32"
 
-  tags = { Name = "${local.nombre.sg}-salida-1433" }
+  tags = merge(local.tags, { Name = "${local.nombre.sg}-salida-1433" })
 }
 
 # Regla nueva en el SG de Denver Dev, que administra intelica-portal-infra con
@@ -51,5 +51,5 @@ resource "aws_vpc_security_group_ingress_rule" "denver_desde_filtro" {
   to_port                      = 1433
   referenced_security_group_id = aws_security_group.filtro.id
 
-  tags = { Name = local.nombre.sg_denver }
+  tags = merge(local.tags, { Name = local.nombre.sg_denver })
 }

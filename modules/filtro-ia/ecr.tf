@@ -15,7 +15,7 @@ resource "aws_ecr_repository" "imagen" {
     encryption_type = "AES256"
   }
 
-  tags = { Name = each.value }
+  tags = merge(local.tags, { Name = each.value })
 }
 
 resource "aws_ecr_lifecycle_policy" "imagen" {

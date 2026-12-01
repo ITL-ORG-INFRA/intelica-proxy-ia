@@ -3,13 +3,15 @@ name: filtro-ia
 # Filtro sincrono de sfb-cat-ai (docs/FILTRO-SINCRONO.md).
 #
 # PR y push: pruebas dentro de la imagen (las 6 suites, contrato con el SDK de
-# sfb incluido), Terraform estatico y shellcheck.
+# sfb incluido), el modulo de Terraform (validate, terraform test con provider
+# simulado y tflint) y shellcheck.
 # Push a main o Run workflow: construye filtro-ia y relay-bd y las sube a las
 # ECR de dev con tag = commit (inmutable). NO despliega: el despliegue lo hace
 # Diego en la EC2 por SSM (sudo filtro-ia-desplegar --filtro <tag> --relay <tag>).
 #
-# Variable del environment dev: AWS_ROLE_FILTRO = output rol_ci_arn de
-# infra/filtro-ia.
+# Los recursos los crea intelica-portal-infra con modules/filtro-ia (fijado a
+# un tag de este repo). Variable del environment dev: AWS_ROLE_FILTRO = output
+# filtro_ia_rol_ci_arn de portal-infra.
 
 on:
   pull_request:
@@ -25,7 +27,7 @@ on:
       - "src/canary/cases.py"
       - "tests/filtro_*"
       - "docker/**"
-      - "infra/filtro-ia/**"
+      - "modules/filtro-ia/**"
       - ".github/workflows/filtro.yml"
   push:
     branches: [main]
@@ -41,7 +43,7 @@ on:
       - "src/canary/cases.py"
       - "tests/filtro_*"
       - "docker/**"
-      - "infra/filtro-ia/**"
+      - "modules/filtro-ia/**"
       - ".github/workflows/filtro.yml"
   workflow_dispatch:
 
@@ -66,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: infra/filtro-ia
+        working-directory: modules/filtro-ia
     steps:
       - uses: actions/checkout@v7
       # Sin actions de terceros: el repo solo permite actions/* y
@@ -84,9 +86,10 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false
       - run: terraform validate
+      - run: terraform test -var-file=tests/dev.tfvars
       # tflint --init baja el plugin de aws desde la API de GitHub: sin token,
       # el runner comparte el limite anonimo por IP y falla con 403.
-      - run: tflint --init && tflint --var-file=terraform.dev.tfvars
+      - run: tflint --init && tflint --var-file=tests/dev.tfvars
         env:
           GITHUB_TOKEN: ${{ github.token }}
 

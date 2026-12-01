@@ -17,7 +17,7 @@ resource "aws_iam_role" "ec2" {
   description        = "EC2 de filtro-ia: SSM, sus secretos, sus imagenes y su log group"
   assume_role_policy = data.aws_iam_policy_document.confianza_ec2.json
 
-  tags = { Name = local.nombre.rol_ec2 }
+  tags = merge(local.tags, { Name = local.nombre.rol_ec2 })
 }
 
 resource "aws_iam_role_policy_attachment" "ec2_ssm" {
@@ -61,7 +61,7 @@ resource "aws_iam_instance_profile" "ec2" {
   name = local.nombre.rol_ec2
   role = aws_iam_role.ec2.name
 
-  tags = { Name = local.nombre.rol_ec2 }
+  tags = merge(local.tags, { Name = local.nombre.rol_ec2 })
 }
 
 # --- rol de EventBridge Scheduler (D7-b) -------------------------------------
@@ -76,7 +76,7 @@ data "aws_iam_policy_document" "confianza_scheduler" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
-      values   = [var.account_id]
+      values   = [local.cuenta]
     }
   }
 }
@@ -86,7 +86,7 @@ resource "aws_iam_role" "scheduler" {
   description        = "Prende y apaga la EC2 de filtro-ia segun el horario"
   assume_role_policy = data.aws_iam_policy_document.confianza_scheduler.json
 
-  tags = { Name = local.nombre.rol_scheduler }
+  tags = merge(local.tags, { Name = local.nombre.rol_scheduler })
 }
 
 data "aws_iam_policy_document" "scheduler" {
@@ -132,7 +132,7 @@ resource "aws_iam_role" "ci" {
   assume_role_policy   = data.aws_iam_policy_document.confianza_ci.json
   max_session_duration = 3600
 
-  tags = { Name = local.nombre.rol_ci }
+  tags = merge(local.tags, { Name = local.nombre.rol_ci })
 }
 
 data "aws_iam_policy_document" "ci" {

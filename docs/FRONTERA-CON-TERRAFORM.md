@@ -179,22 +179,25 @@ pipeline que siempre está rojo deja de ser una señal.
 Cada environment lleva su variable `AWS_ROLE_<ENTORNO>` (o, si preferís, la
 variable puede definirse a nivel de environment y el workflow la recoge igual).
 
-## Excepción: filtro-ia
+## filtro-ia: el módulo vive acá, los recursos los crea el repo de Terraform
 
-La infra del filtro síncrono (`filtro-ia`, para sfb-cat-ai) vive en este repo,
-en `infra/filtro-ia/`, y no en el repo de Terraform. Lo decidió Diego el
-2026-11-29. Es un state aparte (`intelica-proxy-ia/filtro-ia/dev/terraform.tfstate`
-en el mismo bucket) y no toca nada de lo que administra el repo de Terraform,
-salvo **una regla nueva** en el SG de Denver Dev (`sg-0922640d2a80f5742`), que
-alla se administra con reglas sueltas: un apply del repo de Terraform no la pisa.
+El filtro síncrono (`filtro-ia`, para sfb-cat-ai) sigue el mismo reparto. Su
+Terraform es un **módulo** en `modules/filtro-ia/` de este repo, sin provider,
+backend ni state. El repo de Terraform lo instancia (`module "filtro_ia"`),
+fijado a un tag de este repo (`?ref=vX.Y.Z`), y los recursos quedan en su
+state. Se despliegan con su pipeline: plan al mergear y `/deploy dev`.
 
-| | `infra/filtro-ia` (este repo) |
-|---|---|
-| EC2, SG, roles, secretos, ECR, log group, alarmas, schedules del filtro | **dueño** |
-| Imagen del filtro y compose (`docker/`) | **dueño** (los sube el CI) |
-| Topic SNS de alarmas, proveedor OIDC, VPC, SG de Denver | no toca (los lee) |
+| | Repo de Terraform | Este repo |
+|---|---|---|
+| EC2, SG, roles, secretos, ECR, log group, alarmas y schedules del filtro | **dueño** (los crea con el módulo) | define el módulo |
+| Versión del módulo (`?ref=`) | **dueño** | publica el tag |
+| Imágenes del filtro y del relay, compose, scripts del host (`docker/`) | no toca | **dueño** (el CI sube las imágenes) |
 
-Ver `infra/filtro-ia/README.md`.
+Lo único que el módulo toca de algo existente es **una regla nueva** en el SG de
+Denver Dev, que el repo de Terraform gestiona como `aws_security_group.database_sg_denver`
+sin reglas en línea: el módulo recibe su id y las dos reglas conviven.
+
+Ver `modules/filtro-ia/README.md`.
 
 ## Cómo saber si la frontera se rompió
 

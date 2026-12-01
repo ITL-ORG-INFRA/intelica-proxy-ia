@@ -12,7 +12,7 @@ resource "aws_cloudwatch_log_group" "filtro" {
   name              = local.nombre.log_group
   retention_in_days = var.log_retention_days
 
-  tags = { Name = local.nombre.log_group }
+  tags = merge(local.tags, { Name = local.nombre.log_group })
 }
 
 locals {
@@ -80,8 +80,8 @@ resource "aws_cloudwatch_metric_alarm" "filtro" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   # La EC2 se apaga de noche y el fin de semana: sin datos no es una falla.
   treat_missing_data = "notBreaching"
-  alarm_actions      = [data.aws_sns_topic.alarmas_proxy_ia.arn]
-  ok_actions         = [data.aws_sns_topic.alarmas_proxy_ia.arn]
+  alarm_actions      = [var.sns_topic_arn]
+  ok_actions         = [var.sns_topic_arn]
 
-  tags = { Name = "${local.pre}-alarm-filtro-ia-${each.key}-${local.stack}" }
+  tags = merge(local.tags, { Name = "${local.pre}-alarm-filtro-ia-${each.key}-${local.stack}" })
 }

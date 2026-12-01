@@ -32,7 +32,7 @@ def main() -> None:
     faltan = [c for c in _CLAVES if not str(conexiones.get(c, "")).strip()]
     if faltan:
         sys.exit("sfb_conexiones no trae: " + ", ".join(faltan)
-                 + ". Cargar el secreto en Secrets Manager (ver infra/filtro-ia/README.md).")
+                 + ". Cargar el secreto en Secrets Manager (ver modules/filtro-ia/README.md).")
     for clave in _CLAVES:
         entorno[clave] = conexiones[clave]
     if not entorno.get("ANTHROPIC_BASE_URL"):

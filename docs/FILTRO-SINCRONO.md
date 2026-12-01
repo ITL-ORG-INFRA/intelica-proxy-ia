@@ -2,7 +2,7 @@
 
 El proxy por lotes (S3 + Message Batches) no sirve para sfb-cat-ai: sfb llama a la Messages API de forma síncrona, en streaming, con tools, thinking adaptativo y caché, y el envelope del proxy rechaza todo eso. `filtro-ia` es un proxy HTTP que se pone entre sfb y `api.anthropic.com` y aplica las **mismas políticas PCI** que el proxy por lotes, reusando su código sin cambiarlo.
 
-Plan aprobado, con el inventario de filtros y la cobertura PCI DSS y de datos personales: `salidas/2026-11-28/plan-filtro-ia-sincrono.md`. Infra y despliegue: [`infra/filtro-ia/README.md`](../infra/filtro-ia/README.md).
+Plan aprobado, con el inventario de filtros y la cobertura PCI DSS y de datos personales: `salidas/2026-11-28/plan-filtro-ia-sincrono.md`. Infra: el módulo [`modules/filtro-ia`](../modules/filtro-ia/README.md), que instancia `intelica-portal-infra`.
 
 ## Piezas
 

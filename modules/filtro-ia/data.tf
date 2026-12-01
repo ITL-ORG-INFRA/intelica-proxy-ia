@@ -2,9 +2,9 @@ data "aws_ssm_parameter" "ami_al2023" {
   name = var.ami_ssm_parameter
 }
 
-data "aws_sns_topic" "alarmas_proxy_ia" {
-  name = var.sns_topic_name
-}
+data "aws_region" "actual" {}
+
+data "aws_caller_identity" "actual" {}
 
 data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
