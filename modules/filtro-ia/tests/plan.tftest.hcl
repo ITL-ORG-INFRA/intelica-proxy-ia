@@ -86,3 +86,45 @@ run "plan_dev" {
     error_message = "Todas las alarmas van al topic de proxy-ia."
   }
 }
+
+run "sin_acceso_vpn_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.filtro_desde_vpn) == 0 && output.url_vpn == null
+    error_message = "Sin acceso_vpn_sg_ids, el SG del filtro no tiene entrada (qa y prd)."
+  }
+}
+
+run "acceso_vpn_desde_pritunl" {
+  command = plan
+
+  variables {
+    acceso_vpn_sg_ids = ["sg-0aa6d55bd394447f6"]
+  }
+
+  assert {
+    condition = (
+      length(aws_vpc_security_group_ingress_rule.filtro_desde_vpn) == 1 &&
+      aws_vpc_security_group_ingress_rule.filtro_desde_vpn["sg-0aa6d55bd394447f6"].from_port == 8080 &&
+      aws_vpc_security_group_ingress_rule.filtro_desde_vpn["sg-0aa6d55bd394447f6"].to_port == 8080 &&
+      aws_vpc_security_group_ingress_rule.filtro_desde_vpn["sg-0aa6d55bd394447f6"].referenced_security_group_id == "sg-0aa6d55bd394447f6"
+    )
+    error_message = "Con la VPN, una sola regla: 8080 desde el SG de los nodos de Pritunl."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.filtro_desde_vpn["sg-0aa6d55bd394447f6"].tags["c_cost"] == "CUOTAS"
+    error_message = "La regla lleva los tags de proxy-ia."
+  }
+}
+
+run "acceso_vpn_rechaza_cidr" {
+  command = plan
+
+  variables {
+    acceso_vpn_sg_ids = ["10.18.0.0/16"]
+  }
+
+  expect_failures = [var.acceso_vpn_sg_ids]
+}

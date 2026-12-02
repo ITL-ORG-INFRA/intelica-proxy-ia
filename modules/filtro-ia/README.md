@@ -39,6 +39,7 @@ El módulo usa `docker/host/` de este mismo repo: son los scripts y las unidades
 | `prefix_resource_name`, `stack_number` | — | `itl-0003-proxy-ia-dev`, `03` |
 | `vpc_id`, `subnet_id` | — | Subred privada (sale por el NAT) |
 | `denver_sg_id`, `denver_ip` | — | SG e IP de AMZ-DENVER-DEV. Se le agrega una regla 1433 desde el SG del filtro |
+| `acceso_vpn_sg_ids` | `[]` | SG de origen que llegan al filtro por HTTP en el 8080 (los nodos de Pritunl). Vacío: sin entrada. Ver "sfb desde una laptop con la VPN" |
 | `sns_topic_arn` | — | Topic de alarmas de proxy-ia |
 | `github_oidc_sub` | — | `sub` del rol OIDC del CI de este repo (environment `dev`) |
 | `instance_type`, `root_volume_gb` | `t3.small`, `30` | Lo aprobado el 2026-11-30 |
@@ -46,7 +47,7 @@ El módulo usa `docker/host/` de este mismo repo: son los scripts y las unidades
 | `log_retention_days` | `90` | |
 | `ami_ssm_parameter`, `compose_version`, `compose_sha256` | AL2023, `v5.8.1` y su sha256 | |
 
-Salidas: `instancia_id`, `repos_ecr`, `secretos`, `log_group`, `rol_ci_arn`, `sg_filtro`.
+Salidas: `instancia_id`, `repos_ecr`, `secretos`, `log_group`, `rol_ci_arn`, `sg_filtro`, `url_vpn` (solo con `acceso_vpn_sg_ids`).
 
 ## Qué crea (36 recursos, todos en portal-dev, eu-south-2)
 
@@ -55,6 +56,7 @@ Salidas: `instancia_id`, `repos_ecr`, `secretos`, `log_group`, `rol_ci_arn`, `sg
 | EC2 t3.small, AL2023, sin IP pública, IMDSv2 hop 1, créditos `standard`, gp3 de 30 GB cifrado | `itl-0003-proxy-ia-dev-ec2-filtro-ia-03` |
 | SG sin entrada; salida por 443 y por 1433 a Denver Dev | `itl-0003-proxy-ia-dev-sg-ec2-filtro-ia-03` |
 | **Regla nueva en el SG de Denver Dev**: 1433 desde el SG del filtro | `itl-0003-proxy-ia-dev-sg-denver-filtro-ia-03` |
+| Con `acceso_vpn_sg_ids`: una regla de entrada 8080 por SG de origen | `itl-0003-proxy-ia-dev-sg-ec2-filtro-ia-03-entrada-8080-<sg>` |
 | Rol + instance profile: SSM, sus 2 secretos, sus 3 ECR, su log group | `itl-0003-proxy-ia-dev-role-ec2-filtro-ia-03` |
 | 2 secretos vacíos | `…-secret-filtro-ia-anthropic-03`, `…-secret-filtro-ia-sfb-conexiones-03` |
 | 3 ECR inmutables con escaneo y lifecycle | `…-ecr-filtro-ia-03`, `…-ecr-relay-bd-03`, `…-ecr-sfb-cat-ai-03` |
@@ -153,6 +155,24 @@ Otros: `sudo filtro-ia-desplegar --estado`, `sudo filtro-ia-desplegar --volver` 
 **Red dentro de la EC2** (`docker/host/filtro-ia-red.sh`): los contenedores no llegan a 10/8, 172.16/12, 192.168/16 ni a IMDS. Las excepciones son el relay a Denver (`10.12.3.127:1433`) y el filtro al **DNS de la VPC** (`10.12.0.2:53`): el DNS embebido de Docker reenvía desde la red del contenedor, y sin esa regla el filtro no resuelve `api.anthropic.com`. Los logs de los contenedores los manda Docker desde el host al VPC endpoint de CloudWatch Logs, cuyo SG tiene que dejar entrar al SG del filtro (en portal-infra: `aws_vpc_security_group_ingress_rule.logs_endpoint_desde_filtro_ia`).
 
 Las guías y snippets de sfb van en `/srv/sfb/datos/{guias,snippets}` (son confidenciales: no van a la imagen ni a S3 público). Ojo: si cambian los scripts del host, Terraform **reemplaza** la EC2 (`user_data_replace_on_change`) y `/srv/sfb` se pierde.
+
+## sfb desde una laptop con la VPN (solo dev, HTTP)
+
+Con `acceso_vpn_sg_ids = ["sg-0aa6d55bd394447f6"]` (los nodos de Pritunl, el mismo origen que ya tiene el SG de Denver Dev), sfb puede correr en una laptop conectada a la VPN y mandar sus llamadas a Anthropic **a través del filtro**:
+
+```
+laptop (Pritunl) -> nodo de Pritunl (NAT) -> TGW -> EC2:8080 -> filtro-ia -> api.anthropic.com
+```
+
+- **Token:** el filtro exige el token interno en `x-api-key`. Es nuevo en cada arranque de la EC2 (`filtro-ia-secretos`), así que hay que leerlo de nuevo después de cada encendido: `sudo cat /run/filtro-ia/filtro_token` por SSM. Va en `ANTHROPIC_API_KEY` de la laptop.
+- **URL:** el output `url_vpn` (`http://<IP privada>:8080`). Cambia si la EC2 se reemplaza.
+- **En la laptop:** `ANTHROPIC_BASE_URL=<url_vpn>`, `ANTHROPIC_API_KEY=<token>` y las cadenas de conexión a Denver Dev de siempre (directo, no por `relay-bd`).
+- **Prueba rápida:** `curl -s <url_vpn>/salud` responde sin token; cualquier otra ruta sin token da 401.
+
+Límites de esta versión, para una prueba de dev y no para analistas:
+- **HTTP sin cifrar** entre el nodo de Pritunl y la EC2 (dentro de AWS; el tramo por internet lo cifra la VPN). El prompt viaja en claro antes de que el filtro lo revise. Antes de usarlo con datos reales: HTTPS y un token por persona.
+- **Un solo token para todos**, el mismo que usan sfb en la EC2 y el canary: el log no distingue quién llamó.
+- **El filtro no es la única salida a Anthropic** mientras existan otras llaves de la organización: con la VPN activa, la laptop sigue saliendo a internet.
 
 ## Verificar (T7 y T11, después del deploy)
 

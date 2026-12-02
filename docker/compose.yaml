@@ -41,6 +41,10 @@ services:
     tmpfs: ["/tmp:size=16m"]
     mem_limit: 256m
     pids_limit: 128
+    # Publicado en el 8080 de la EC2 para sfb en una laptop con la VPN. Quien
+    # llega lo decide el SG: sin regla de entrada (acceso_vpn_sg_ids vacio, qa
+    # y prd) nadie fuera de la EC2 alcanza el puerto.
+    ports: ["8080:8080"]
     networks:
       interna: {}
       salida:

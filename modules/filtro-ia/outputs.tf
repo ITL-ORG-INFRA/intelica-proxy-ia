@@ -28,3 +28,8 @@ output "rol_ci_arn" {
 output "sg_filtro" {
   value = aws_security_group.filtro.id
 }
+
+output "url_vpn" {
+  description = "URL del filtro desde la VPN (ANTHROPIC_BASE_URL de sfb en una laptop). null sin acceso_vpn_sg_ids. Cambia si la EC2 se reemplaza."
+  value       = length(var.acceso_vpn_sg_ids) > 0 ? "http://${aws_instance.filtro.private_ip}:8080" : null
+}

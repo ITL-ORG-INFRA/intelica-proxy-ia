@@ -49,6 +49,23 @@ variable "denver_ip" {
   type        = string
 }
 
+variable "acceso_vpn_sg_ids" {
+  description = <<-EOT
+    SG de origen que pueden llamar al filtro por HTTP en el 8080 de la EC2: los
+    nodos de Pritunl (intelica-network), que hacen NAT de los clientes de la VPN
+    y llegan por el TGW. Es el mismo origen que ya tiene el SG de Denver Dev.
+    Vacio = sin entrada (qa, prd). HTTP sin cifrar entre Pritunl y la EC2: solo
+    para probar sfb desde una laptop en dev, nunca con datos reales.
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for id in var.acceso_vpn_sg_ids : can(regex("^sg-[0-9a-f]{8,17}$", id))])
+    error_message = "acceso_vpn_sg_ids lleva IDs de security group (sg-...)."
+  }
+}
+
 # --- EC2 ---------------------------------------------------------------------
 
 variable "instance_type" {
