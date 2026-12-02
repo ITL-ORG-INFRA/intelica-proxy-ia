@@ -56,6 +56,30 @@ c = cuerpo_sfb()
 c["messages"][0]["content"].append({"type": "thinking", "thinking": "x", "signature": "y"})
 ck("thinking en un mensaje de user -> esquema.bloque", "esquema.bloque" in bloqueantes(escaneo.escanear_peticion(c)))
 
+uso = cuerpo_sfb()["messages"][1]["content"][2]
+ck("el tool_use de la forma real de sfb trae caller direct", uso.get("caller") == {"type": "direct"}, uso)
+
+c = cuerpo_sfb()
+c["messages"][1]["content"][2]["caller"] = {"type": "code_execution_20260120", "tool_id": "srvtoolu_1"}
+r = escaneo.escanear_peticion(c)
+ck("caller de un server tool (con tool_id) -> bloquea", r.bloquea and
+   {"vl.schema.unknown_key", "esquema.valor"} & set(bloqueantes(r)), reglas(r))
+
+c = cuerpo_sfb()
+c["messages"][1]["content"][2]["caller"] = {"type": "code_execution_20250825"}
+r = escaneo.escanear_peticion(c)
+ck("caller con otro type -> esquema.valor", "esquema.valor" in bloqueantes(r), reglas(r))
+
+c = cuerpo_sfb()
+c["messages"][1]["content"][2]["caller"] = "direct"
+r = escaneo.escanear_peticion(c)
+ck("caller como texto -> esquema.valor", "esquema.valor" in bloqueantes(r), reglas(r))
+
+c = cuerpo_sfb()
+c["messages"][0]["content"][0]["caller"] = {"type": "direct"}
+r = escaneo.escanear_peticion(c)
+ck("caller fuera de un tool_use -> esquema.valor", "esquema.valor" in bloqueantes(r), reglas(r))
+
 c = cuerpo_sfb()
 c["messages"].append({"role": "system", "content": "x"})
 ck("rol desconocido -> esquema.rol", "esquema.rol" in bloqueantes(escaneo.escanear_peticion(c)))

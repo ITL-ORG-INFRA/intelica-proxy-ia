@@ -78,6 +78,30 @@ with servidor_en_hilo(app) as url:
     ck("el cuerpo que ve Anthropic trae stream=true y la forma de sfb",
        enviada.get("stream") is True and enviada["thinking"] == {"type": "adaptive"})
 
+    print("\n== segundo turno con tool_use, como loop.py de sfb ==")
+    falso.responder(partes=stream_texto(con_tool=True))
+    with cliente.messages.stream(**params()) as stream:
+        con_tool = stream.get_final_message()
+    # model_client.py:113 de sfb: asi guarda y re-envia el turno de assistant
+    turno = [b.to_dict(mode="json", exclude_none=True) for b in con_tool.content]
+    uso = next(b for b in turno if b["type"] == "tool_use")
+    ck("el SDK deja caller en el tool_use que re-envia sfb", uso.get("caller") == {"type": "direct"}, uso)
+    segundo = params()
+    segundo["messages"] += [
+        {"role": "assistant", "content": turno},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": uso["id"], "content": "3 rows"}]},
+    ]
+    falso.responder()
+    try:
+        with cliente.messages.stream(**segundo) as stream:
+            stream.get_final_message()
+        ck("el segundo turno (tool_use con caller + tool_result) pasa", True)
+    except anthropic.APIStatusError as error:
+        ck("el segundo turno (tool_use con caller + tool_result) pasa", False, error.body)
+    reenviado = falso.peticiones[-1]["cuerpo"]["messages"][1]["content"]
+    ck("Anthropic recibe el tool_use con su caller intacto",
+       next(b for b in reenviado if b["type"] == "tool_use").get("caller") == {"type": "direct"}, reenviado)
+
     print("\n== 400 del filtro ==")
     app.n = 0
     try:
