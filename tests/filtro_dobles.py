@@ -69,7 +69,7 @@ def cuerpo_sfb(texto_usuario="Infer the configuration of fee 2CB4111.", stream=T
                 {"type": "thinking", "thinking": "Look up siblings.", "signature": FIRMA},
                 {"type": "text", "text": "Checking the corpus."},
                 {"type": "tool_use", "id": "toolu_01A", "name": "corpus_siblings",
-                 "input": {"family": "cross-border", "limit": 5}},
+                 "input": {"family": "cross-border", "limit": 5}, "caller": {"type": "direct"}},
             ]},
             {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": "toolu_01A", "content": "3 rows: USD 0.0150",
@@ -121,7 +121,8 @@ def stream_texto(texto="The fee applies to cross-border debit.", thinking="ok", 
         partes += [
             evento("content_block_start", {"type": "content_block_start", "index": 2,
                                            "content_block": {"type": "tool_use", "id": "toolu_02",
-                                                             "name": "corpus_siblings", "input": {}}}),
+                                                             "name": "corpus_siblings", "input": {},
+                                                             "caller": {"type": "direct"}}}),
             evento("content_block_delta", {"type": "content_block_delta", "index": 2,
                                            "delta": {"type": "input_json_delta", "partial_json": '{"family": "cro'}}),
             evento("content_block_delta", {"type": "content_block_delta", "index": 2,

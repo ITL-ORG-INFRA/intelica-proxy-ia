@@ -11,7 +11,8 @@ de ``assistant``:
 - system[]: bloques ``text`` con ``cache_control``.
 - tools[]: ``name``, ``description``, ``input_schema`` (JSON Schema, libre).
 - messages[].content: texto o lista de bloques ``text``, ``thinking``,
-  ``redacted_thinking``, ``tool_use`` y ``tool_result`` (con ``content`` texto).
+  ``redacted_thinking``, ``tool_use`` (con ``caller`` ``{type: direct}``) y
+  ``tool_result`` (con ``content`` texto).
 - thinking ``{type: adaptive}`` y output_config ``{effort}``.
 - stream (lo agrega el SDK en ``messages.stream``).
 
@@ -61,10 +62,13 @@ _RUTAS |= _con_prefijo("$.params.messages[].content[]", (
     "thinking",
     "signature",
     "data",
-    # tool_use (assistant)
+    # tool_use (assistant). caller: lo agrega el API a cada tool_use (anthropic
+    # >= 1.x) y sfb lo re-envia; envoltorio.py exige {"type": "direct"}.
     "id",
     "name",
     "input",
+    "caller",
+    "caller.type",
     # tool_result (user): content es texto en sfb; una lista es SCHEMA
     "tool_use_id",
     "content",
@@ -105,3 +109,7 @@ THINKING_TIPOS = frozenset({"adaptive", "disabled"})
 EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})  # budgets.EFFORTS de sfb
 CACHE_TIPOS = frozenset({"ephemeral"})
 CACHE_TTL = frozenset({"5m", "1h"})
+#: tool_use.caller: solo llamadas directas del modelo. Las de un server tool
+#: (code_execution_*) traen tool_id y vienen con bloques server_tool_use, que
+#: ya se bloquean.
+CALLER_TIPOS = frozenset({"direct"})

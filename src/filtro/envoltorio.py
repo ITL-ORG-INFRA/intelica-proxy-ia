@@ -26,6 +26,7 @@ from filtro.politica_sincrona import (
     BLOQUES_SYSTEM,
     CACHE_TIPOS,
     CACHE_TTL,
+    CALLER_TIPOS,
     EFFORTS,
     THINKING_TIPOS,
 )
@@ -38,6 +39,11 @@ _IDENTIFICADORES = frozenset({"type", "role", "model", "id", "tool_use_id", "nam
 
 #: (regla, ruta) de un problema de estructura
 Problema = Tuple[str, str]
+
+
+def _caller_ok(valor: Any) -> bool:
+    """``tool_use.caller`` exactamente ``{"type": "direct"}``: ni otro tipo ni claves de mas."""
+    return isinstance(valor, dict) and set(valor) == {"type"} and valor["type"] in CALLER_TIPOS
 
 
 def _cache_ok(valor: Any) -> bool:
@@ -141,6 +147,8 @@ def _revisar_bloque(bloque: dict, tipo: str, ruta: str) -> List[Problema]:
                  for campo in esperado if not isinstance(bloque.get(campo), str)]
     if tipo == "tool_use" and not isinstance(bloque.get("input"), dict):
         problemas.append(("esquema.valor", f"{ruta}.input"))
+    if "caller" in bloque and not (tipo == "tool_use" and _caller_ok(bloque["caller"])):
+        problemas.append(("esquema.valor", f"{ruta}.caller"))
     if tipo == "tool_result":
         # sfb manda el resultado como texto. Una lista podria traer imagenes.
         if "content" in bloque and not isinstance(bloque["content"], str):
