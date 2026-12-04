@@ -1,5 +1,5 @@
 # --- rol de la EC2 -----------------------------------------------------------
-# SSM (acceso sin SSH), leer sus 2 secretos, bajar sus 3 imagenes y escribir en
+# SSM (acceso sin SSH), leer sus 3 secretos, bajar sus 3 imagenes y escribir en
 # su log group. Nada mas: no ve la llave del proxy por lotes ni ningun bucket.
 
 data "aws_iam_policy_document" "confianza_ec2" {
@@ -29,7 +29,7 @@ data "aws_iam_policy_document" "ec2" {
   statement {
     sid       = "LeerSusSecretos"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.anthropic.arn, aws_secretsmanager_secret.sfb_conexiones.arn]
+    resources = [aws_secretsmanager_secret.anthropic.arn, aws_secretsmanager_secret.sfb_conexiones.arn, aws_secretsmanager_secret.token.arn]
   }
 
   statement {

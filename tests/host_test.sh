@@ -4,7 +4,8 @@
 #
 #   tests/host_test.sh
 #
-# Cubre dos fallas que aparecieron en el primer despliegue de dev (2026-12-01):
+# Cubre el token interno leido de su secreto (filtro-ia-secretos) y dos fallas
+# que aparecieron en el primer despliegue de dev (2026-12-01):
 # - filtro-ia-red: el filtro tiene que poder consultar el DNS de la VPC antes
 #   del corte a 10/8, o no resuelve api.anthropic.com.
 # - filtro-ia-desplegar: la marca TAG_SFB=sin-desplegar no es un tag; leida
@@ -113,6 +114,71 @@ export REGISTRO="$tmp/sfb.log"
 bash docker/host/filtro-ia-desplegar.sh --sfb ccc333 >/dev/null
 ck "con --sfb baja esa imagen y la anota" \
   bash -c "grep -q 'pull --quiet .*repo-sfb:ccc333' '$REGISTRO' && grep -qx 'TAG_SFB=ccc333' '$etc/filtro-ia.env'"
+
+# --- filtro-ia-secretos -------------------------------------------------------
+# Sin root: install y chown son dobles; el CLI de AWS devuelve el valor de cada
+# secreto segun su nombre (VALOR_TOKEN; "None" = secreto sin valor, como el CLI).
+echo
+echo "== filtro-ia-secretos =="
+bin2="$tmp/bin-secretos"
+mkdir -p "$bin2"
+cat > "$bin2/aws" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *secreto-token*) printf '%s\n' "${VALOR_TOKEN:-None}" ;;
+  *secreto-anthropic*) echo "sk-ant-prueba" ;;
+  *secreto-sfb*) echo '{"FEE_INFERENCE_DB_CONNECTION_STRING":"x","FEE_INFERENCE_LEGACY_CONNECTION_STRING":"y"}' ;;
+  *) echo None ;;
+esac
+EOF
+cat > "$bin2/install" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "${@: -1}"
+EOF
+printf '#!/usr/bin/env bash\nexit 0\n' > "$bin2/chown"
+chmod +x "$bin2"/*
+etc2="$tmp/etc-secretos"
+mkdir -p "$etc2"
+cat > "$etc2/instancia.env" <<'EOF'
+AWS_REGION=eu-south-2
+SECRETO_ANTHROPIC=secreto-anthropic
+SECRETO_SFB=secreto-sfb
+SECRETO_TOKEN=secreto-token
+EOF
+token_fijo="$(printf 'a1%.0s' {1..32})"
+
+secretos() {  # secretos <dir de salida> [VAR=valor...]: corre el script con los dobles
+  local run="$1"; shift
+  env "$@" PATH="$bin2:$PATH" FILTRO_IA_ETC="$etc2" FILTRO_IA_RUN="$run" \
+    bash docker/host/filtro-ia-secretos.sh >"$run.out" 2>&1 || true
+}
+
+secretos "$tmp/run1" VALOR_TOKEN="$token_fijo"
+ck "con valor en el secreto, el token es ese" \
+  test "$(cat "$tmp/run1/filtro_token")" = "$token_fijo"
+ck "y no imprime el valor" bash -c "! grep -q '$token_fijo' '$tmp/run1.out'"
+secretos "$tmp/run1b" VALOR_TOKEN="$token_fijo"
+ck "reiniciar no lo cambia" test "$(cat "$tmp/run1b/filtro_token")" = "$token_fijo"
+
+secretos "$tmp/run2" VALOR_TOKEN=None
+ck "secreto sin valor: token al azar de 64 hex" \
+  grep -Eqx '[0-9a-f]{64}' "$tmp/run2/filtro_token"
+ck "y lo avisa" grep -q 'AVISO: secreto-token' "$tmp/run2.out"
+secretos "$tmp/run2b" VALOR_TOKEN=None
+ck "al azar cambia en cada arranque" \
+  bash -c "! cmp -s '$tmp/run2/filtro_token' '$tmp/run2b/filtro_token'"
+
+secretos "$tmp/run3" VALOR_TOKEN="corto-y-con-espacios "
+ck "valor sin la forma de 64 hex: no se usa, va al azar" \
+  bash -c "grep -Eqx '[0-9a-f]{64}' '$tmp/run3/filtro_token' && grep -q 'AVISO: secreto-token' '$tmp/run3.out'"
+
+grep -v '^SECRETO_TOKEN=' "$etc2/instancia.env" > "$etc2/viejo.env"
+mv "$etc2/viejo.env" "$etc2/instancia.env"
+secretos "$tmp/run4" VALOR_TOKEN="$token_fijo"
+ck "EC2 sin SECRETO_TOKEN en instancia.env: al azar, sin aviso" \
+  bash -c "grep -Eqx '[0-9a-f]{64}' '$tmp/run4/filtro_token' && ! grep -q AVISO '$tmp/run4.out' && ! grep -q '$token_fijo' '$tmp/run4/filtro_token'"
+ck "las otras credenciales siguen igual" \
+  bash -c "grep -q sk-ant-prueba '$tmp/run4/anthropic_api_key' && grep -q FEE_INFERENCE_DB '$tmp/run4/sfb_conexiones'"
 
 echo
 [[ $fallos -eq 0 ]] && echo "todo OK" || { echo "$fallos fallos"; exit 1; }

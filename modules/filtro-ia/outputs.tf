@@ -13,6 +13,7 @@ output "secretos" {
   value = {
     anthropic      = aws_secretsmanager_secret.anthropic.name
     sfb_conexiones = aws_secretsmanager_secret.sfb_conexiones.name
+    token          = aws_secretsmanager_secret.token.name
   }
 }
 

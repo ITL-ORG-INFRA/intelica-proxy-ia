@@ -9,13 +9,16 @@
 #   /run/filtro-ia/filtro_token       10001:10000 0440  filtro-ia, canary y sfb
 #   /run/filtro-ia/sfb_conexiones     10002:10002 0400  solo sfb-cat-ai
 #
-# El token interno es nuevo en cada arranque: no se guarda en ningun lado.
+# El token interno sale del secreto SECRETO_TOKEN (estable: no cambia al
+# reiniciar). Si ese secreto esta vacio o no tiene la forma esperada, se genera
+# uno al azar en cada arranque, como antes. Para rotarlo: valor nuevo en el
+# secreto y `systemctl restart filtro-ia-secretos docker`.
 # Nunca se imprime un valor; si un secreto no tiene valor, se dice cual.
 set -euo pipefail
 # shellcheck source=/dev/null
-source /etc/filtro-ia/instancia.env   # AWS_REGION, SECRETO_ANTHROPIC, SECRETO_SFB
+source "${FILTRO_IA_ETC:-/etc/filtro-ia}/instancia.env"   # AWS_REGION, SECRETO_*
 
-dir=/run/filtro-ia
+dir="${FILTRO_IA_RUN:-/run/filtro-ia}"
 install -d -m 0750 -o root -g 10000 "$dir"
 umask 077
 
@@ -33,8 +36,21 @@ leer_secreto() {
     --query SecretString --output text 2>/dev/null
 }
 
-# Token interno: 32 bytes al azar en hex (64 caracteres)
-od -An -tx1 -N32 /dev/urandom | tr -d ' \n' | escribir filtro_token 10001 10000 0440
+# Token interno: el del secreto, o 32 bytes al azar en hex (64 caracteres).
+# servidor.py exige al menos 32 caracteres; aca se pide la forma exacta, que es
+# la que genera `openssl rand -hex 32`, para que una copia con un espacio o un
+# salto de linea no quede como token.
+if [[ -n "${SECRETO_TOKEN:-}" ]] && valor="$(leer_secreto "$SECRETO_TOKEN")" && [[ "$valor" =~ ^[0-9a-f]{64}$ ]]; then
+  printf '%s' "$valor" | escribir filtro_token 10001 10000 0440
+  echo "token interno: el de $SECRETO_TOKEN"
+else
+  if [[ -n "${SECRETO_TOKEN:-}" ]]; then
+    echo "AVISO: ${SECRETO_TOKEN} vacio o sin la forma de 64 hex; token interno al azar (cambia en cada arranque)" >&2
+  fi
+  od -An -tx1 -N32 /dev/urandom | tr -d ' \n' | escribir filtro_token 10001 10000 0440
+  echo "token interno: al azar"
+fi
+unset valor
 
 if valor="$(leer_secreto "$SECRETO_ANTHROPIC")" && [[ -n "$valor" && "$valor" != "None" ]]; then
   printf '%s' "$valor" | escribir anthropic_api_key 10001 10001 0400
