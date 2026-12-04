@@ -17,3 +17,15 @@ resource "aws_secretsmanager_secret" "sfb_conexiones" {
 
   tags = merge(local.tags, { Name = local.nombre.secreto_sfb })
 }
+
+# Token interno del filtro (x-api-key de sfb, del canary y de quien llama desde
+# la VPN). Aparte de los otros dos a proposito: a quien se le da el token no se
+# le da la llave real de Anthropic ni las credenciales de Denver. Vacio, la EC2
+# genera uno al azar en cada arranque (el comportamiento anterior).
+resource "aws_secretsmanager_secret" "token" {
+  name                    = local.nombre.secreto_token
+  description             = "Token interno de filtro-ia (64 hex): el x-api-key que el filtro acepta. Vacio: uno al azar en cada arranque de la EC2."
+  recovery_window_in_days = 7
+
+  tags = merge(local.tags, { Name = local.nombre.secreto_token })
+}

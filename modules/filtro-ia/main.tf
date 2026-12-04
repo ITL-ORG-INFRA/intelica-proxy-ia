@@ -20,6 +20,7 @@ locals {
     rol_ci             = "${local.pre}-role-ci-filtro-ia-${local.stack}"
     secreto_anthropic  = "${local.pre}-secret-filtro-ia-anthropic-${local.stack}"
     secreto_sfb        = "${local.pre}-secret-filtro-ia-sfb-conexiones-${local.stack}"
+    secreto_token      = "${local.pre}-secret-filtro-ia-token-${local.stack}"
     sch_encender       = "${local.pre}-sch-filtro-ia-start-${local.stack}"
     sch_apagar         = "${local.pre}-sch-filtro-ia-stop-${local.stack}"
     log_group          = "/aws/ec2/${local.pre}-ec2-filtro-ia-${local.stack}"

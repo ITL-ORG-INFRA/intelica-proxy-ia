@@ -14,6 +14,7 @@ locals {
     LOG_GROUP=${local.nombre.log_group}
     SECRETO_ANTHROPIC=${local.nombre.secreto_anthropic}
     SECRETO_SFB=${local.nombre.secreto_sfb}
+    SECRETO_TOKEN=${local.nombre.secreto_token}
   ENV
 
   archivos = [

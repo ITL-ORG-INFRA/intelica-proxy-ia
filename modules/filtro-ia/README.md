@@ -49,7 +49,7 @@ El módulo usa `docker/host/` de este mismo repo: son los scripts y las unidades
 
 Salidas: `instancia_id`, `repos_ecr`, `secretos`, `log_group`, `rol_ci_arn`, `sg_filtro`, `url_vpn` (solo con `acceso_vpn_sg_ids`).
 
-## Qué crea (36 recursos, todos en portal-dev, eu-south-2)
+## Qué crea (37 recursos, todos en portal-dev, eu-south-2)
 
 | Recurso | Nombre |
 |---|---|
@@ -57,8 +57,8 @@ Salidas: `instancia_id`, `repos_ecr`, `secretos`, `log_group`, `rol_ci_arn`, `sg
 | SG sin entrada; salida por 443 y por 1433 a Denver Dev | `itl-0003-proxy-ia-dev-sg-ec2-filtro-ia-03` |
 | **Regla nueva en el SG de Denver Dev**: 1433 desde el SG del filtro | `itl-0003-proxy-ia-dev-sg-denver-filtro-ia-03` |
 | Con `acceso_vpn_sg_ids`: una regla de entrada 8080 por SG de origen | `itl-0003-proxy-ia-dev-sg-ec2-filtro-ia-03-entrada-8080-<sg>` |
-| Rol + instance profile: SSM, sus 2 secretos, sus 3 ECR, su log group | `itl-0003-proxy-ia-dev-role-ec2-filtro-ia-03` |
-| 2 secretos vacíos | `…-secret-filtro-ia-anthropic-03`, `…-secret-filtro-ia-sfb-conexiones-03` |
+| Rol + instance profile: SSM, sus 3 secretos, sus 3 ECR, su log group | `itl-0003-proxy-ia-dev-role-ec2-filtro-ia-03` |
+| 3 secretos vacíos | `…-secret-filtro-ia-anthropic-03`, `…-secret-filtro-ia-sfb-conexiones-03`, `…-secret-filtro-ia-token-03` |
 | 3 ECR inmutables con escaneo y lifecycle | `…-ecr-filtro-ia-03`, `…-ecr-relay-bd-03`, `…-ecr-sfb-cat-ai-03` |
 | Log group (90 días) + 6 metric filters + 6 alarmas al topic de proxy-ia | `/aws/ec2/itl-0003-proxy-ia-dev-ec2-filtro-ia-03` |
 | 2 schedules (L–V a las 08:00 y a las 20:00, Lima) + su rol | `…-sch-filtro-ia-start-03`, `…-sch-filtro-ia-stop-03`, `…-role-sch-filtro-ia-03` |
@@ -66,13 +66,13 @@ Salidas: `instancia_id`, `repos_ecr`, `secretos`, `log_group`, `rol_ci_arn`, `sg
 
 ## Costo (aprobado el 2026-11-30, opción A)
 
-US$11,00/mes en total (US$132/año), con precio de lista de eu-south-2:
+US$11,40/mes en total (US$137/año), con precio de lista de eu-south-2. Lo aprobado fueron US$11,00; el secreto del token (v1.3.0) suma US$0,40:
 
 | | US$/mes |
 |---|---|
 | EC2 t3.small, L–V de 08:00 a 20:00 (261 h) | 5,95 |
 | gp3 de 30 GB (se cobra también con la EC2 apagada) | 2,64 |
-| 2 secretos | 0,80 |
+| 3 secretos | 1,20 |
 | 6 alarmas | 0,60 |
 | Logs (~1 GB/mes), ECR (~3 GB), NAT (~3 GB) | 1,01 |
 
@@ -113,8 +113,9 @@ tflint --init && tflint --var-file=tests/dev.tfvars
    }
    ```
    `TrustServerCertificate=yes` porque el nombre `relay-bd` no coincide con el certificado de Denver; el TLS sigue siendo de punta a punta (el relay no lo abre). En Linux no hay `Trusted_Connection`: hace falta un login SQL. Si la base propia de sfb todavía no existe, poner igual las dos claves: el filtro arranca sin ellas, sfb no.
-3. **Reiniciar la EC2** (o, por SSM, `sudo systemctl restart filtro-ia-secretos docker`) para que lea los secretos.
-4. **Variable del CI** de este repo: GitHub → Settings → Environments → `dev` → Variables → `AWS_ROLE_FILTRO` = output `filtro_ia_rol_ci_arn` de portal-infra. Después, *Run workflow* de `filtro-ia` en main para subir las imágenes.
+3. **Cargar el token interno** en `itl-0003-proxy-ia-dev-secret-filtro-ia-token-03`, texto plano: 64 caracteres hexadecimales, por ejemplo la salida de `openssl rand -hex 32`. Es el `x-api-key` que acepta el filtro: lo usan sfb en la EC2, el canary y quien llama desde la VPN. Va en un secreto aparte para que a quien se le da el token no se le den la llave de Anthropic ni las credenciales de Denver. Si queda vacío, o el valor no tiene esa forma, la EC2 genera uno al azar en cada arranque (y lo avisa en el journal de `filtro-ia-secretos`).
+4. **Reiniciar la EC2** (o, por SSM, `sudo systemctl restart filtro-ia-secretos docker`) para que lea los secretos. Hay que reiniciar también `docker`: el filtro lee el token solo al arrancar.
+5. **Variable del CI** de este repo: GitHub → Settings → Environments → `dev` → Variables → `AWS_ROLE_FILTRO` = output `filtro_ia_rol_ci_arn` de portal-infra. Después, *Run workflow* de `filtro-ia` en main para subir las imágenes.
 
 ### Imágenes
 
@@ -164,14 +165,14 @@ Con `acceso_vpn_sg_ids = ["sg-0aa6d55bd394447f6"]` (los nodos de Pritunl, el mis
 laptop (Pritunl) -> nodo de Pritunl (NAT) -> TGW -> EC2:8080 -> filtro-ia -> api.anthropic.com
 ```
 
-- **Token:** el filtro exige el token interno en `x-api-key`. Es nuevo en cada arranque de la EC2 (`filtro-ia-secretos`), así que hay que leerlo de nuevo después de cada encendido: `sudo cat /run/filtro-ia/filtro_token` por SSM. Va en `ANTHROPIC_API_KEY` de la laptop.
+- **Token:** el filtro exige el token interno en `x-api-key`. Sale del secreto `itl-0003-proxy-ia-dev-secret-filtro-ia-token-03` y no cambia al apagar y prender la EC2. Se lee con un perfil de portal-dev, sin entrar por SSM (`secretsmanager get-secret-value --secret-id <secreto> --region eu-south-2 --query SecretString --output text`) y va en `ANTHROPIC_API_KEY` de la laptop. Para rotarlo: valor nuevo en el secreto y, por SSM, `sudo systemctl restart filtro-ia-secretos docker`. Si el secreto está vacío, el token es al azar y cambia en cada arranque (`sudo cat /run/filtro-ia/filtro_token`).
 - **URL:** el output `url_vpn` (`http://<IP privada>:8080`). Cambia si la EC2 se reemplaza.
 - **En la laptop:** `ANTHROPIC_BASE_URL=<url_vpn>`, `ANTHROPIC_API_KEY=<token>` y las cadenas de conexión a Denver Dev de siempre (directo, no por `relay-bd`).
 - **Prueba rápida:** `curl -s <url_vpn>/salud` responde sin token; cualquier otra ruta sin token da 401.
 
 Límites de esta versión, para una prueba de dev y no para analistas:
 - **HTTP sin cifrar** entre el nodo de Pritunl y la EC2 (dentro de AWS; el tramo por internet lo cifra la VPN). El prompt viaja en claro antes de que el filtro lo revise. Antes de usarlo con datos reales: HTTPS y un token por persona.
-- **Un solo token para todos**, el mismo que usan sfb en la EC2 y el canary: el log no distingue quién llamó.
+- **Un solo token para todos**, el mismo que usan sfb en la EC2 y el canary: el log no distingue quién llamó, y quien tiene permiso de leer el secreto lo tiene. Revocar a una persona es rotarlo para todos.
 - **El filtro no es la única salida a Anthropic** mientras existan otras llaves de la organización: con la VPN activa, la laptop sigue saliendo a internet.
 
 ## Verificar (T7 y T11, después del deploy)

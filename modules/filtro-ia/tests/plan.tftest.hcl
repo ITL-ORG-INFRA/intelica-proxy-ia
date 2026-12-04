@@ -77,6 +77,15 @@ run "plan_dev" {
   }
 
   assert {
+    condition = (
+      aws_secretsmanager_secret.token.name == "itl-0003-proxy-ia-dev-secret-filtro-ia-token-03" &&
+      aws_secretsmanager_secret.token.tags["c_cost"] == "CUOTAS" &&
+      output.secretos.token == aws_secretsmanager_secret.token.name
+    )
+    error_message = "El token interno va en su propio secreto, aparte de la llave de Anthropic y de las conexiones de sfb."
+  }
+
+  assert {
     condition     = alltrue([for r in aws_ecr_repository.imagen : r.image_tag_mutability == "IMMUTABLE"])
     error_message = "Las ECR son inmutables."
   }
