@@ -60,10 +60,37 @@ async def principal():
        "Anthropic/Python" not in enviada["cabeceras"].get("user-agent", "")
        and not any(k.startswith("x-stainless") for k in enviada["cabeceras"]))
     ck("anthropic-version viaja", enviada["cabeceras"].get("anthropic-version") == "2023-06-01")
-    ck("el texto de user viaja normalizado",
-       enviada["cuerpo"]["messages"][0]["content"][0]["text"] == "Fee 2CB4111")
+    ck("el texto de user viaja como lo mando sfb, sin normalizar",
+       enviada["cuerpo"]["messages"][0]["content"][0]["text"] == "Ｆｅｅ ２CB4111")
     ck("los bloques de assistant viajan iguales",
        enviada["cuerpo"]["messages"][1] == cuerpo_sfb()["messages"][1])
+
+    print("\n== se reenvia el cuerpo original ==")
+    falso = AnthropicFalso()
+    filtro = crear_filtro(falso)
+    raro = cuerpo_sfb("Fee\u200b ２CB4111 a ０.５０ USD, tramo 1\u20112")
+    raro["messages"][2]["content"][0]["content"] = "3 rows:\u00a0USD ０.０１５０"
+    r2 = await pedir(filtro, M, raro)
+    ck("la peticion con U+200B, ancho completo y U+2011 pasa", r2.status_code == 200, r2.status_code)
+    ck("llega a Anthropic el mismo contenido que mando sfb, byte a byte",
+       falso.peticiones[0]["crudo"] == json.dumps(raro, ensure_ascii=False, separators=(",", ":")).encode())
+
+    print("\n== clave duplicada: viaja el valor que se escaneo ==")
+    pan_primero = (b'{"model": "claude-sonnet-5-5", "messages": [{"role": "user", '
+                   b'"content": [{"type": "text", "text": "Pago 4111111111111111", "text": "Hola"}]}]}')
+    falso = AnthropicFalso()
+    falso.responder(200, partes=[b'{"input_tokens": 3}'], cabeceras={"content-type": "application/json"})
+    r2 = await pedir(crear_filtro(falso), C, crudo=pan_primero)
+    ck("con la clave repetida, se escanea el ultimo valor y pasa", r2.status_code == 200, r2.status_code)
+    ck("y viaja solo ese valor: el PAN del primero no llega a Anthropic",
+       b"4111" not in falso.peticiones[0]["crudo"] and b'"text":"Hola"' in falso.peticiones[0]["crudo"],
+       falso.peticiones[0]["crudo"])
+    pan_ultimo = pan_primero.replace(b'"text": "Pago 4111111111111111", "text": "Hola"',
+                                     b'"text": "Hola", "text": "Pago 4111111111111111"')
+    falso = AnthropicFalso()
+    r2 = await pedir(crear_filtro(falso), C, crudo=pan_ultimo)
+    ck("si el PAN es el ultimo valor, bloquea y nada llega a Anthropic",
+       r2.status_code == 400 and r2.json()["error"]["type"] == "filtro_ia_chd" and not falso.peticiones, r2.text)
 
     print("\n== streaming ==")
     ck("respuesta 200 en stream", r.status_code == 200, r.status_code)

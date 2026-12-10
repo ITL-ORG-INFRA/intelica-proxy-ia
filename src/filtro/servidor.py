@@ -10,7 +10,8 @@ Flujo de una peticion (plan §3.2):
 3. Escaneo de la ida (escaneo.escanear_peticion). Si algo bloquea -> 400
    ``filtro_ia_*`` con capa, regla y ruta, nunca el valor. El SDK no reintenta
    un 400.
-4. Se envia el cuerpo normalizado con la llave real. Hacia Anthropic solo van
+4. Se envia el cuerpo original (el dict que llego y se escaneo, sin
+   normalizar, vuelto a serializar) con la llave real. Hacia Anthropic solo van
    ``content-type``, ``anthropic-version`` y ``x-api-key``: ``User-Agent`` y
    ``X-Stainless-*`` dicen el SO y la version de Python, y no hacen falta.
 5. Se espera el estado HTTP de Anthropic. Si no es 200, se reenvia con

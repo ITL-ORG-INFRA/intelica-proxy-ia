@@ -1,15 +1,16 @@
-"""Forma de la peticion: que bloque puede llevar cada rol, que se normaliza
-antes de enviar y que textos hay que escanear.
+"""Forma de la peticion: que bloque puede llevar cada rol, la forma
+normalizada que se escanea y que textos hay que escanear.
 
 Tres reglas gobiernan el modulo:
 
-1. **Se envia lo que se escaneo.** Todo texto que escribe sfb (system, tools,
-   mensajes de ``user`` y ``tool_result``) viaja normalizado, igual que en el
-   proxy por lotes.
+1. **Se escanean la forma normalizada y la original; se envia la original.**
+   Todo texto que escribe sfb (system, tools, mensajes de ``user`` y
+   ``tool_result``) se escanea normalizado, igual que en el proxy por lotes, y
+   tambien tal cual llego. Si la peticion pasa, viaja a Anthropic sin
+   normalizar: el mismo dict que se escaneo, vuelto a serializar.
 2. **Lo que escribio Anthropic vuelve sin tocar.** Los bloques de ``assistant``
    (``thinking`` + ``signature``, ``text``, ``tool_use``, ``redacted_thinking``)
-   se escanean normalizados, pero se reenvian con sus valores originales:
-   cambiarlos invalida la firma del thinking.
+   no se normalizan nunca, porque cambiarlos invalida la firma del thinking.
 3. **Lo opaco solo pasa por las capas 3 y 4.** ``signature`` y
    ``redacted_thinking.data`` son base64 de Anthropic: la capa 5 los marcaria
    siempre como binario, y detection2 encontraria "PANes" en sus digitos.
@@ -161,7 +162,7 @@ def _revisar_bloque(bloque: dict, tipo: str, ruta: str) -> List[Problema]:
 
 
 # ---------------------------------------------------------------------------
-# Normalizacion de lo que se envia
+# Normalizacion de lo que se escanea
 # ---------------------------------------------------------------------------
 
 def _normalizar_valores(nodo: Any, clave: Optional[str] = None) -> Any:
@@ -175,9 +176,10 @@ def _normalizar_valores(nodo: Any, clave: Optional[str] = None) -> Any:
     return nodo
 
 
-def normalizar_para_envio(cuerpo: dict) -> dict:
+def normalizar_para_escaneo(cuerpo: dict) -> dict:
     """Copia del cuerpo con lo que escribio sfb normalizado y lo de
-    ``assistant`` intacto."""
+    ``assistant`` intacto. Es una de las dos formas que se escanean; la que
+    viaja a Anthropic es el cuerpo original."""
     enviar = copy.deepcopy(cuerpo)
     for campo in ("system", "tools"):
         if campo in enviar:
