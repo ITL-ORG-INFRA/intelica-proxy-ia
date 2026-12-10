@@ -8,6 +8,12 @@ Peticion:
   5. Capas 3, 4 y 5 sobre cada texto normalizado   (detectors.scan_text)
   6. Secretos (D-1) y datos personales (D-2..D-7)  (secretos.py, datos_personales.py)
   7. detection2 como metrica                       (verifier/detection2.py)
+  8. Los pasos 4 a 7 otra vez, sobre el texto original sin normalizar
+
+Se escanean las dos formas y se envia la original: si la peticion pasa, llega a
+Anthropic con el mismo contenido que mando sfb. La forma normalizada atrapa lo
+disfrazado (un PAN en ancho completo o cortado con zero-width); la original,
+lo que la normalizacion pudiera haber alterado.
 
 Respuesta: lo mismo de 4 a 7 sobre los bloques que devolvio el modelo.
 
@@ -105,9 +111,11 @@ def _sin_duplicados(hallazgos: Iterable[Hallazgo]) -> List[Hallazgo]:
     return unicos
 
 
-def escanear_texto(texto: str, ruta: str, opaco: bool = False) -> List[Hallazgo]:
-    """Capas 3-5, secretos, datos personales y detection2 sobre un texto."""
-    normal = normalize(texto)
+def escanear_texto(texto: str, ruta: str, opaco: bool = False,
+                   normalizar: bool = True) -> List[Hallazgo]:
+    """Capas 3-5, secretos, datos personales y detection2 sobre un texto,
+    normalizado o tal cual llego."""
+    normal = normalize(texto) if normalizar else texto
     if opaco:
         encontrados = detectors.find_pans(normal, ruta) + detectors.find_sad(normal, ruta)
         return [Hallazgo(f.type, ruta, f.layer, f.detail) for f in encontrados]
@@ -121,33 +129,37 @@ def escanear_texto(texto: str, ruta: str, opaco: bool = False) -> List[Hallazgo]
     return hallazgos
 
 
-def _escanear_arbol(nodo: Any, ruta: str) -> List[Hallazgo]:
+def _escanear_arbol(nodo: Any, ruta: str, normalizar: bool = True) -> List[Hallazgo]:
     hallazgos: List[Hallazgo] = []
     for ruta_clave, clave in envoltorio.claves(nodo, ruta):
         if detectors.forbidden_field(clave):
             hallazgos.append(Hallazgo("campo", ruta_clave, 2))
-        hallazgos.extend(h for h in escanear_texto(clave, ruta_clave + "{clave}")
+        hallazgos.extend(h for h in escanear_texto(clave, ruta_clave + "{clave}", normalizar=normalizar)
                          if h.regla in ("pan", "sad_track"))
     for ruta_texto, texto, opaco in envoltorio.textos(nodo, ruta):
-        hallazgos.extend(escanear_texto(texto, ruta_texto, opaco))
+        hallazgos.extend(escanear_texto(texto, ruta_texto, opaco, normalizar))
     return hallazgos
 
 
 def escanear_peticion(cuerpo: Any) -> Resultado:
-    """Escanea el cuerpo de una peticion y arma el que se envia."""
+    """Escanea el cuerpo de una peticion en su forma normalizada y en la
+    original. Lo que se envia, si pasa, es el cuerpo original: el mismo dict
+    que se escaneo, sin normalizar."""
     estructura = [Hallazgo(regla, ruta, 1) for regla, ruta in envoltorio.revisar_estructura(cuerpo)]
     if not isinstance(cuerpo, dict):
         return Resultado(hallazgos=estructura)
 
-    enviar = envoltorio.normalizar_para_envio(cuerpo)
+    normalizado = envoltorio.normalizar_para_escaneo(cuerpo)
 
-    linea = json.dumps({"custom_id": "filtro-ia", "params": enviar}, ensure_ascii=False)
+    linea = json.dumps({"custom_id": "filtro-ia", "params": normalizado}, ensure_ascii=False)
     veredicto = validate_line(linea, 1, POLICY_SINCRONA)
     de_validate = [Hallazgo("vl." + f.rule, f.path, _CAPA_VL.get(f.rule, 1))
                    for f in veredicto.findings]
 
-    hallazgos = _sin_duplicados(estructura + de_validate + _escanear_arbol(enviar, "$"))
-    return Resultado(hallazgos=hallazgos, enviar=enviar)
+    hallazgos = _sin_duplicados(estructura + de_validate
+                                + _escanear_arbol(normalizado, "$")
+                                + _escanear_arbol(cuerpo, "$", normalizar=False))
+    return Resultado(hallazgos=hallazgos, enviar=cuerpo)
 
 
 def escanear_respuesta(contenido: Any, ruta: str = "$.content") -> Resultado:

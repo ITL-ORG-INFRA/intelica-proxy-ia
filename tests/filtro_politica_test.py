@@ -147,19 +147,37 @@ ck("d2.pan registra", acciones.accion("d2.pan")[0] == acciones.REGISTRAR)
 ck("una regla desconocida bloquea (falla cerrado)", acciones.bloquea("regla-que-no-existe"))
 
 print("\n== T2: integridad de lo que se reenvia ==")
-original = cuerpo_sfb("Ｆｅｅ​ ２CB4111 ™")
+# U+200B (zero width), digitos de ancho completo, U+2011 (guion que no corta) y ™:
+# todo lo que la normalizacion cambiaria.
+raro = "Ｆｅｅ\u200b ２CB4111 cuesta ０.５０ USD, rango 1\u20112 ™"
+original = cuerpo_sfb(raro, system=[{"type": "text", "text": "Sistema\u00a0con\u2011guion ０"}])
+original["messages"][2]["content"][0]["content"] = "resultado\u200b ０.５０"
 antes = copy.deepcopy(original)
 r = escaneo.escanear_peticion(original)
 enviar = r.enviar
+ck("una peticion limpia con caracteres raros pasa", not r.bloquea, reglas(r))
 ck("el cuerpo recibido no se modifica en el lugar", original == antes)
-ck("el texto de user viaja normalizado", enviar["messages"][0]["content"][0]["text"] == "Fee 2CB4111 TM",
-   enviar["messages"][0]["content"][0]["text"])
-ck("thinking, signature, text y tool_use de assistant viajan iguales",
-   enviar["messages"][1] == antes["messages"][1])
-ck("tool_use_id y tool_use.id no cambian",
-   enviar["messages"][2]["content"][0]["tool_use_id"] == antes["messages"][2]["content"][0]["tool_use_id"])
-ck("las claves no cambian", json.dumps(sorted(enviar)) == json.dumps(sorted(antes)))
-ck("normalizar dos veces da lo mismo (el cache de prompt sigue acertando)",
+ck("se reenvia el cuerpo original, sin normalizar", enviar == antes)
+ck("el texto de user viaja tal cual (zero width, ancho completo, U+2011)",
+   enviar["messages"][0]["content"][0]["text"] == raro, enviar["messages"][0]["content"][0]["text"])
+ck("system y tool_result tambien viajan tal cual",
+   enviar["system"][0]["text"] == "Sistema\u00a0con\u2011guion ０"
+   and enviar["messages"][2]["content"][0]["content"] == "resultado\u200b ０.５０")
+ck("serializado, el contenido es identico al original",
+   json.dumps(enviar, ensure_ascii=False) == json.dumps(antes, ensure_ascii=False))
+ck("escanear dos veces da lo mismo (el cache de prompt sigue acertando)",
    escaneo.escanear_peticion(enviar).enviar == enviar)
+
+print("\n== se escanean la forma normalizada y la original ==")
+r = escaneo.escanear_peticion(cuerpo_sfb("Pago con ４１１１\u200b１１１１\u200b1111\u200b1111 hoy"))
+ck("un PAN con ancho completo y zero width sigue bloqueando por pan",
+   r.bloquea and "pan" in reglas(r) and r.tipo_error() == "filtro_ia_chd", reglas(r))
+r = escaneo.escanear_peticion(cuerpo_sfb("Pago con ４１１１１１１１１１１１１１１１ hoy"))
+ck("un PAN todo en ancho completo bloquea", r.bloquea and "pan" in reglas(r), reglas(r))
+ck("la forma original tambien se escanea (sin normalizar, el regex ve el PAN contiguo)",
+   any(h.regla == "pan" for h in escaneo.escanear_texto("Pago 4111111111111111", "$", normalizar=False)))
+ck("cada hallazgo cuenta una vez aunque lo vean las dos formas",
+   len([h for h in escaneo.escanear_peticion(cuerpo_sfb("Pago 4111111111111111")).hallazgos
+        if h.regla == "pan"]) == 1)
 
 terminar()

@@ -4,10 +4,14 @@ Todo lo que venga despues detecta sobre el texto que salga de aqui. Sin este
 paso, "４１１１ ­1111​1111 1111" no se parece a un PAN para ningun regex,
 y sin embargo el modelo al otro lado lo lee perfectamente.
 
-Regla que gobierna el modulo: **se envia lo que se escaneo**. El texto
-normalizado es el que viaja a la zona limpia, no el original. Si se escaneara
-una representacion y se enviara otra, el hueco entre las dos es exactamente
-por donde se cuela un PAN.
+Regla que gobierna el modulo en el proxy por lotes: **se envia lo que se
+escaneo**. El texto normalizado es el que viaja a la zona limpia, no el
+original. Si se escaneara una representacion y se enviara otra, el hueco entre
+las dos es exactamente por donde se cuela un PAN.
+
+El filtro sincrono (src/filtro) lo resuelve de otra forma: escanea la forma
+normalizada y la original, y si la peticion pasa envia la original, sin
+normalizar, para que llegue a Anthropic como la mando sfb.
 """
 import base64
 import binascii

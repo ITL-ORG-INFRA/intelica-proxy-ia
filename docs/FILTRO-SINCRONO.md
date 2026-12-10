@@ -17,6 +17,7 @@ EC2 itl-0003-proxy-ia-dev-ec2-filtro-ia-03 (portal-dev, subred privada)
 - sfb no necesita cambios para pasar por el filtro: su `connect()` no pasa `base_url`, y el SDK (1.5.0) lee `ANTHROPIC_BASE_URL`. Lo prueba `tests/filtro_contrato_sdk_test.py`.
 - La llave de Anthropic solo existe en el contenedor del filtro. sfb recibe un token interno, nuevo en cada arranque de la EC2.
 - El host lee los secretos al arrancar y los deja en un tmpfs; ningún contenedor necesita IMDS (IMDSv2 con hop 1).
+- **Lo que pasa los filtros llega a Anthropic como lo mandó sfb.** Cada petición se escanea dos veces: normalizada (NFKC, sin invisibles ni controles de dirección, guiones y espacios raros unificados), para atrapar un PAN disfrazado con `４１１１` o con zero-width, y tal cual llegó, para no perder nada que la normalización pudiera alterar. Si pasa, se reenvía el cuerpo original: el mismo dict que se escaneó, vuelto a serializar con `json.dumps(..., ensure_ascii=False, separators=(",", ":"))`. Se reenvía el dict parseado y no los bytes crudos, para que no haya diferencias de parser entre lo que revisó el filtro y lo que lee Anthropic (con una clave repetida, viaja el valor que se escaneó). El contenido es idéntico; solo cambian los espacios del formato JSON.
 - `filtro-ia-red.sh` corta, dentro del host, el camino por el TGW a las otras VPC (entre ellas el CDE de interchange-prod), que el SG solo no puede cortar.
 
 ## Código
@@ -26,7 +27,7 @@ EC2 itl-0003-proxy-ia-dev-ec2-filtro-ia-03 (portal-dev, subred privada)
 | `src/filtro/servidor.py` | ASGI sin framework (uvicorn + httpx). Autenticación, cabeceras, modos, reenvío, pings, segundo pase |
 | `src/filtro/escaneo.py` | Une las capas (D1-b): `validate_line` con la política síncrona + `detectors` de producción + secretos + datos personales + `detection2` como métrica |
 | `src/filtro/politica_sincrona.py` | `POLICY_SINCRONA` y los bloques permitidos por rol. Solo dato |
-| `src/filtro/envoltorio.py` | Estructura por rol, normalización de lo que se envía, qué es opaco (`signature`, `redacted_thinking.data`) |
+| `src/filtro/envoltorio.py` | Estructura por rol, la forma normalizada que se escanea, qué es opaco (`signature`, `redacted_thinking.data`) |
 | `src/filtro/acciones.py` | Regla → bloquear o registrar. Una sola fuente; la lee también el canary |
 | `src/filtro/sse.py` | Reconstrucción del stream y `event: error` |
 | `src/filtro/secretos.py`, `datos_personales.py` | D-1 (bloquea) y D-2 a D-7 (registran) |

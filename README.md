@@ -100,7 +100,10 @@ Dos reglas que el código sostiene de forma activa, no por convención:
 
 - **Se envía lo que se escaneó.** El texto normalizado es el que viaja, no el
   original. Si escaneas una representación y envías otra, el hueco entre ambas es
-  por donde se cuela un PAN.
+  por donde se cuela un PAN. El filtro síncrono `filtro-ia` cierra ese hueco de otra
+  forma: escanea la forma normalizada **y** la original, y si pasa envía la original,
+  para que lo que manda sfb llegue sin alteraciones (ver
+  [FILTRO-SINCRONO.md](docs/FILTRO-SINCRONO.md)).
 - **Un hallazgo nunca lleva el valor.** Lleva capa, tipo, ruta y marca. Si lo
   llevara, acabaría en un log o en un mensaje de error, y el sanitizador sería el
   sitio por donde se escapa lo que venía a contener. `logs.py` además trunca y
